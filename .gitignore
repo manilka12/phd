@@ -1,0 +1,11 @@
+node_modules/
+build/
+*.exe
+*.log
+.env
+temp_sync/
+dist/
+.DS_Store
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
