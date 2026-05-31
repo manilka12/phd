@@ -24,6 +24,16 @@ func (s *Store) GetMailSyncSettings() (models.MailSyncSettings, error) {
 	if parsed := clean(value("mail_imap_port")); parsed != "" {
 		_, _ = fmt.Sscanf(parsed, "%d", &port)
 	}
+	intervalMinutes := 15
+	if parsed := clean(value("mail_sync_interval_minutes")); parsed != "" {
+		_, _ = fmt.Sscanf(parsed, "%d", &intervalMinutes)
+	}
+	if intervalMinutes < 1 {
+		intervalMinutes = 15
+	}
+	if intervalMinutes > 1440 {
+		intervalMinutes = 1440
+	}
 	matchScope := valueOr(value("mail_professor_match_mode"), "known_contacts")
 	if matchScope == "professor_email" || matchScope == "folder_primary_professor" {
 		matchScope = "known_contacts"
@@ -37,7 +47,8 @@ func (s *Store) GetMailSyncSettings() (models.MailSyncSettings, error) {
 		IMAPPort:             port,
 		IMAPUsername:         value("mail_imap_username"),
 		IMAPPasswordSet:      clean(value("mail_imap_password")) != "",
-		SyncEnabled:          value("mail_sync_enabled") == "true",
+		SyncEnabled:          value("mail_sync_enabled") != "false",
+		SyncIntervalMinutes:  intervalMinutes,
 		ProfessorMatchMode:   matchScope,
 		LastSyncAt:           value("mail_last_sync_at"),
 		StatusMessage:        value("mail_status_message"),
@@ -70,6 +81,13 @@ func (s *Store) UpdateMailSyncSettings(input models.MailSyncSettingsInput) (mode
 	if port == 0 {
 		port = 993
 	}
+	intervalMinutes := input.SyncIntervalMinutes
+	if intervalMinutes < 1 {
+		intervalMinutes = 15
+	}
+	if intervalMinutes > 1440 {
+		intervalMinutes = 1440
+	}
 	if err := s.setSetting("mail_provider", provider); err != nil {
 		return models.MailSyncSettings{}, err
 	}
@@ -99,6 +117,9 @@ func (s *Store) UpdateMailSyncSettings(input models.MailSyncSettingsInput) (mode
 		}
 	}
 	if err := s.setSetting("mail_sync_enabled", fmt.Sprintf("%t", input.SyncEnabled)); err != nil {
+		return models.MailSyncSettings{}, err
+	}
+	if err := s.setSetting("mail_sync_interval_minutes", fmt.Sprintf("%d", intervalMinutes)); err != nil {
 		return models.MailSyncSettings{}, err
 	}
 	if err := s.setSetting("mail_professor_match_mode", matchScope); err != nil {

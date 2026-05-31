@@ -150,16 +150,16 @@ func (s *Store) DeleteUniversityContact(id string) error {
 	if id == "" {
 		return errors.New("contact id is required")
 	}
-	for _, stmt := range []string{
-		"UPDATE emails SET university_contact_id = NULL WHERE university_contact_id = ?",
-		"UPDATE email_threads SET university_contact_id = NULL WHERE university_contact_id = ?",
-		"DELETE FROM search_index WHERE entity_type = 'university_contact' AND entity_id = ?",
-		"DELETE FROM timeline_events WHERE entity_type = 'university_contact' AND entity_id = ?",
-	} {
-		if _, err := s.database.Conn.Exec(stmt, id); err != nil {
+	return s.withTx(func(tx *sql.Tx) error {
+		if err := execDeleteStatements(tx, id, []string{
+			"UPDATE emails SET university_contact_id = NULL WHERE university_contact_id = ?",
+			"UPDATE email_threads SET university_contact_id = NULL WHERE university_contact_id = ?",
+			"DELETE FROM search_index WHERE entity_type = 'university_contact' AND entity_id = ?",
+			"DELETE FROM timeline_events WHERE entity_type = 'university_contact' AND entity_id = ?",
+		}); err != nil {
 			return err
 		}
-	}
-	_, err := s.database.Conn.Exec("DELETE FROM university_contacts WHERE id = ?", id)
-	return err
+		_, err := tx.Exec("DELETE FROM university_contacts WHERE id = ?", id)
+		return err
+	})
 }

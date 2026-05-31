@@ -2,6 +2,7 @@ import * as React from "react";
 import { Archive, DatabaseBackup, FolderOpen, HardDrive, ShieldCheck, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Panel } from "@/components/shared/Panel";
 import { api } from "@/lib/api";
 import type { AppSettings, VaultHealth } from "@/lib/types";
 
@@ -98,9 +99,9 @@ function StatusCard({ icon: Icon, label, value }: { icon: React.ComponentType<{ 
 
 function InfoLine({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-border bg-slate-950/30 p-3">
+    <Panel>
       <div className="text-xs text-text-secondary">{label}</div>
       <div className="mt-1 break-all text-sm text-text-primary">{value}</div>
-    </div>
+    </Panel>
   );
 }

@@ -18,7 +18,7 @@ func (s *Store) GetDashboard() (models.DashboardData, error) {
 		{Label: "Professors Contacted", Value: count(conn, "SELECT COUNT(*) FROM folder_professors WHERE outreach_stage NOT IN ('', 'Not contacted')"), Tone: "cyan", Filter: "contacted"},
 		{Label: "Waiting Replies", Value: count(conn, "SELECT COUNT(*) FROM folder_professors WHERE outreach_stage = 'Waiting reply'"), Tone: "purple", Filter: "waiting"},
 		{Label: "Rejected", Value: count(conn, "SELECT COUNT(*) FROM application_folders WHERE status = 'Rejected'"), Tone: "red", Filter: "rejected"},
-		{Label: "Papers To Read", Value: count(conn, "SELECT COUNT(*) FROM professor_publications WHERE lower(coalesce(read_status, 'to read')) NOT IN ('summarized', 'use in email', 'not relevant')"), Tone: "cyan", Filter: "papers"},
+		{Label: "Papers To Read", Value: count(conn, "SELECT COUNT(*) FROM professor_publications WHERE lower(coalesce(read_status, 'to read')) NOT IN ('summarized', 'reviewed', 'read', 'not relevant')"), Tone: "cyan", Filter: "papers"},
 	}
 
 	pipelineStatuses := []string{"Researching professors", "Professor contacted", "Positive professor reply", "Preparing official application", "Application submitted", "Interview invited", "Offer received", "Rejected"}

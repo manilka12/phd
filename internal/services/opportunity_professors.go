@@ -3,6 +3,7 @@ package services
 import (
 	"database/sql"
 	"errors"
+	"strings"
 
 	"phd-command-center/internal/models"
 )
@@ -113,11 +114,23 @@ func (s *Store) MarkProfessorReply(folderID string, professorID string, outcome 
 	stamp := now()
 	_, err := s.database.Conn.Exec(`
 UPDATE folder_professors
-SET outreach_stage = 'Reply received', latest_outcome = ?, reply_received_at = ?, updated_at = ?
+SET outreach_stage = 'Reply received',
+    latest_outcome = ?,
+    reply_received_at = ?,
+    rejection_reason = NULL,
+    positive_notes = NULL,
+    updated_at = ?
 WHERE folder_id = ? AND professor_id = ?
 `, outcome, stamp, stamp, folderID, professorID)
 	if err != nil {
 		return models.OpportunityProfessor{}, err
+	}
+	if strings.EqualFold(outcome, "Neutral / needs reply") {
+		_, _ = s.database.Conn.Exec(`
+UPDATE application_folders
+SET status = 'Follow-up needed', updated_at = ?
+WHERE id = ? AND status IN ('Positive professor reply', 'Rejected', 'Negative professor reply', 'Waiting reply')
+`, stamp, folderID)
 	}
 	_ = s.ensureGeneratedTask(models.TaskInput{
 		Title:           "Reply to professor email",
@@ -140,7 +153,11 @@ func (s *Store) MarkOpportunityPositive(folderID string, professorID string, not
 	stamp := now()
 	_, err = s.database.Conn.Exec(`
 UPDATE folder_professors
-SET latest_outcome = 'Positive', positive_notes = ?, updated_at = ?
+SET outreach_stage = 'Reply received',
+    latest_outcome = 'Positive',
+    rejection_reason = NULL,
+    positive_notes = ?,
+    updated_at = ?
 WHERE folder_id = ? AND professor_id = ?
 `, nullable(notes), stamp, folderID, professorID)
 	if err != nil {
@@ -170,7 +187,12 @@ func (s *Store) MarkOpportunityRejected(folderID string, professorID string, rea
 	stamp := now()
 	_, err := s.database.Conn.Exec(`
 UPDATE folder_professors
-SET outreach_stage = 'Closed', latest_outcome = 'Rejected', reply_received_at = coalesce(reply_received_at, ?), rejection_reason = ?, updated_at = ?
+SET outreach_stage = 'Closed',
+    latest_outcome = 'Rejected',
+    reply_received_at = coalesce(reply_received_at, ?),
+    rejection_reason = ?,
+    positive_notes = NULL,
+    updated_at = ?
 WHERE folder_id = ? AND professor_id = ?
 `, stamp, reason, stamp, folderID, professorID)
 	if err != nil {

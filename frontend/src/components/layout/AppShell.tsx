@@ -3,101 +3,18 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   ArchiveRestore,
   Bell,
-  CheckSquare,
   ChevronDown,
-  DatabaseBackup,
-  FileJson,
-  FileText,
-  FolderKanban,
   GraduationCap,
-  HardDrive,
-  LayoutDashboard,
-  Library,
-  Mail,
   Plus,
   Search,
-  Settings,
-  UserRoundSearch,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
+import { isUnreadInboundEmail } from "@/lib/email";
+import { buildNavGroups, quickAdds, routePaths, type NavCounts } from "@/lib/navigation";
 import { formatDate } from "@/lib/utils";
 import type { EmailUpdate } from "@/lib/types";
-
-type NavItem = {
-  label: string;
-  href: string;
-  icon: LucideIcon;
-  badge?: number;
-};
-
-type NavGroup = {
-  label: string;
-  items: NavItem[];
-};
-
-type NavCounts = {
-  applications: number;
-  tasks: number;
-  professors: number;
-  emails: number;
-};
-
-function buildNavGroups(counts: NavCounts): NavGroup[] {
-  return [
-    {
-      label: "Work",
-      items: [
-        { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-        { label: "Applications", href: "/applications", icon: FolderKanban, badge: counts.applications },
-        { label: "Tasks", href: "/tasks", icon: CheckSquare, badge: counts.tasks },
-      ],
-    },
-    {
-      label: "Research",
-      items: [
-        { label: "Universities", href: "/universities", icon: GraduationCap },
-        { label: "Professors", href: "/professors", icon: UserRoundSearch, badge: counts.professors },
-        { label: "Papers", href: "/papers", icon: Library },
-      ],
-    },
-    {
-      label: "Materials",
-      items: [
-        { label: "Documents", href: "/documents", icon: FileText },
-        { label: "Emails", href: "/emails", icon: Mail, badge: counts.emails },
-        { label: "CV Versions", href: "/documents/cv", icon: FileText },
-        { label: "SOP Versions", href: "/documents/sop", icon: FileText },
-        { label: "Proposals", href: "/documents/proposals", icon: FileText },
-      ],
-    },
-    {
-      label: "System",
-      items: [
-        { label: "Search", href: "/search", icon: Search },
-        { label: "Smart Import", href: "/import", icon: FileJson },
-        { label: "Prompt Library", href: "/prompt-library", icon: FileJson },
-        { label: "File Vault", href: "/file-vault", icon: HardDrive },
-        { label: "Backup / Restore", href: "/backup-restore", icon: DatabaseBackup },
-        { label: "Mail Sync", href: "/mail-sync", icon: Mail },
-        { label: "Settings", href: "/settings", icon: Settings },
-      ],
-    },
-  ];
-}
-
-const quickAdds = [
-  { label: "New Application", href: "/applications", icon: FolderKanban },
-  { label: "New University", href: "/universities", icon: GraduationCap },
-  { label: "New Professor", href: "/professors", icon: UserRoundSearch },
-  { label: "New Paper", href: "/papers", icon: Library },
-  { label: "New Document Version", href: "/documents", icon: FileText },
-  { label: "New Task", href: "/tasks", icon: CheckSquare },
-  { label: "Track Email", href: "/emails", icon: Mail },
-  { label: "Paste AI JSON", href: "/import", icon: FileJson },
-];
 
 export function AppShell() {
   const [query, setQuery] = React.useState("");
@@ -107,23 +24,24 @@ export function AppShell() {
   const [counts, setCounts] = React.useState<NavCounts>({ applications: 0, tasks: 0, professors: 0, emails: 0 });
   const navigate = useNavigate();
 
+  const loadShellData = React.useCallback(async () => {
+    const [dashboard, folders, tasks, professors, emails] = await Promise.all([
+      api.getDashboard(),
+      api.listApplicationFolders(),
+      api.listTasks(),
+      api.listProfessors(),
+      api.listEmails(),
+    ]);
+    setEmailUpdates(dashboard.emailUpdates ?? []);
+    setCounts({
+      applications: folders.filter((folder) => !["Archived", "Closed"].includes(folder.status)).length,
+      tasks: tasks.filter((task) => !["done", "cancelled"].includes((task.status || "").toLowerCase())).length,
+      professors: professors.length,
+      emails: emails.filter(isUnreadInboundEmail).length || (dashboard.emailUpdates ?? []).length,
+    });
+  }, []);
+
   React.useEffect(() => {
-    async function loadShellData() {
-      const [dashboard, folders, tasks, professors, emails] = await Promise.all([
-        api.getDashboard(),
-        api.listApplicationFolders(),
-        api.listTasks(),
-        api.listProfessors(),
-        api.listEmails(),
-      ]);
-      setEmailUpdates(dashboard.emailUpdates ?? []);
-      setCounts({
-        applications: folders.filter((folder) => !["Archived", "Closed"].includes(folder.status)).length,
-        tasks: tasks.filter((task) => !["done", "cancelled"].includes((task.status || "").toLowerCase())).length,
-        professors: professors.length,
-        emails: emails.filter((email) => ["received", "unread"].includes((email.status || "").toLowerCase())).length || (dashboard.emailUpdates ?? []).length,
-      });
-    }
     void loadShellData();
     const interval = setInterval(() => {
       void loadShellData().catch(() => {
@@ -133,7 +51,36 @@ export function AppShell() {
       });
     }, 60_000);
     return () => clearInterval(interval);
-  }, []);
+  }, [loadShellData]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    let interval: number | undefined;
+    async function scheduleMailPull() {
+      const settings = await api.getMailSyncSettings();
+      if (cancelled) {
+        return;
+      }
+      const intervalMinutes = Math.max(1, Math.min(1440, settings.syncIntervalMinutes || 15));
+      const canPull =
+        settings.syncEnabled &&
+        settings.provider === "imap" &&
+        Boolean(settings.imapHost && settings.imapUsername && settings.imapPasswordSet);
+      if (!canPull) {
+        return;
+      }
+      interval = window.setInterval(() => {
+        void api.pullMailNow().then(() => loadShellData()).catch(() => undefined);
+      }, intervalMinutes * 60_000);
+    }
+    void scheduleMailPull();
+    return () => {
+      cancelled = true;
+      if (interval) {
+        window.clearInterval(interval);
+      }
+    };
+  }, [loadShellData]);
 
   const navGroups = React.useMemo(() => buildNavGroups(counts), [counts]);
 
@@ -153,9 +100,9 @@ export function AppShell() {
     event.preventDefault();
     const trimmed = query.trim();
     if (trimmed) {
-      navigate(`/search?q=${encodeURIComponent(trimmed)}`);
+      navigate(`${routePaths.search}?q=${encodeURIComponent(trimmed)}`);
     } else {
-      navigate("/search");
+      navigate(routePaths.search);
     }
   }
 

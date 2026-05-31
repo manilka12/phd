@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { useChatGPTProfileGate } from "@/components/shared/ChatGPTProfileGate";
 import { api } from "@/lib/api";
 import type {
   ApplicationFolder,
@@ -75,6 +76,7 @@ export function EmailComposerDialog({ open, onOpenChange, folders, professors, u
   const [notice, setNotice] = React.useState("");
   const [busyAction, setBusyAction] = React.useState("");
   const [validatedDraft, setValidatedDraft] = React.useState<ValidatedEmailDraft | null>(null);
+  const { ensureChatGPTProfile, profileDialog } = useChatGPTProfileGate();
 
   const folderById = React.useMemo(() => new Map(folders.map((folder) => [folder.id, folder])), [folders]);
   const professorById = React.useMemo(() => new Map(professors.map((professor) => [professor.id, professor])), [professors]);
@@ -214,6 +216,10 @@ export function EmailComposerDialog({ open, onOpenChange, folders, professors, u
 
   async function openChatGPT() {
     await runAction("open-chatgpt", async () => {
+      const canOpen = await ensureChatGPTProfile();
+      if (!canOpen) {
+        return;
+      }
       const nextPrompt = await buildPrompt();
       const result = await api.openChatGPTWithPrompt(nextPrompt);
       setNotice(result.message || "ChatGPT will open in your browser. If attachments are selected, return here and click Copy Attachments.");
@@ -287,16 +293,13 @@ export function EmailComposerDialog({ open, onOpenChange, folders, professors, u
 
   async function saveGmailDraft() {
     await runAction("save-gmail", async () => {
-      const result = await api.saveGmailDraftIMAP(draftPayload());
-      setNotice(result.message || "Draft saved to Gmail Drafts.");
+      setNotice("Gmail draft saving is not wired yet. Use Save Local Draft to keep this message.");
     });
   }
 
   async function sendNow() {
     await runAction("send-now", async () => {
-      const result = await api.sendEmailSMTP(draftPayload());
-      setNotice(result.message || "Email sent successfully.");
-      onSaved();
+      setNotice("SMTP sending is not wired yet. Use Save Local Draft to keep this message.");
     });
   }
 
@@ -327,6 +330,7 @@ export function EmailComposerDialog({ open, onOpenChange, folders, professors, u
         </>
       }
     >
+      {profileDialog}
       <div className="space-y-4">
         {notice ? (
           <div className="flex items-start gap-2 rounded-md border border-sky-400/30 bg-sky-400/10 p-3 text-sm text-sky-100">

@@ -63,3 +63,24 @@ type PublicationInput struct {
 	ProfessorID    string   `json:"professorId"`
 	ProfessorIDs   []string `json:"professorIds,omitempty"`
 }
+
+type BuildPaperAIPromptInput struct {
+	PublicationID     string `json:"publicationId"`
+	FolderID          string `json:"folderId"`
+	ApplicationID     string `json:"applicationId"`
+	ExtraInstructions string `json:"extraInstructions"`
+}
+
+type SourceEvidenceInput struct {
+	SourceURL      string `json:"sourceUrl"`
+	SourceName     string `json:"sourceName"`
+	Field          string `json:"field"`
+	QuoteOrSummary string `json:"quoteOrSummary"`
+	Confidence     int    `json:"confidence"`
+	Notes          string `json:"notes"`
+}
+
+type ValidatedPaperAIResult struct {
+	Paper   PublicationInput      `json:"paper"`
+	Sources []SourceEvidenceInput `json:"sources"`
+}

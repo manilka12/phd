@@ -12,6 +12,7 @@ import { Field, SelectField } from "@/components/shared/FormFields";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmailComposerDialog } from "@/components/email/EmailComposerDialog";
 import { api } from "@/lib/api";
+import { isUnreadInboundEmail } from "@/lib/email";
 import { emailDirectionOptions, emailStatusOptions, emailTypeOptions } from "@/lib/options";
 import { formatDate } from "@/lib/utils";
 import type { ApplicationFolder, EmailInput, EmailRecord, Professor, University, UniversityContact } from "@/lib/types";
@@ -33,10 +34,6 @@ const initialEmailForm: EmailInput = {
   receivedAt: "",
   notes: "",
 };
-
-function isUnread(email: EmailRecord) {
-  return ["unread", "received"].includes((email.status || "").toLowerCase()) && email.direction === "inbound";
-}
 
 function visibleEmailNotes(email: EmailRecord) {
   return (email.notes || "").toLowerCase().startsWith("imported from imap by ") ? "" : email.notes;
@@ -96,7 +93,7 @@ export function EmailsPage() {
       .includes(query.toLowerCase()),
   );
 
-  const unreadCount = emails.filter(isUnread).length;
+  const unreadCount = emails.filter(isUnreadInboundEmail).length;
 
   function update<K extends keyof EmailInput>(key: K, value: EmailInput[K]) {
     setForm((current) => {
@@ -331,7 +328,7 @@ function groupEmailConversations(emails: EmailRecord[]): EmailConversation[] {
       subject: latest.subject || "No subject",
       messages: sorted,
       latest,
-      unreadCount: sorted.filter(isUnread).length,
+      unreadCount: sorted.filter(isUnreadInboundEmail).length,
     };
   }).sort((first, second) => (second.latest.receivedAt || second.latest.sentAt || second.latest.createdAt).localeCompare(first.latest.receivedAt || first.latest.sentAt || first.latest.createdAt));
 }

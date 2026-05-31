@@ -15,7 +15,9 @@ import type {
   AttachmentPackResult,
   BackupResult,
   BuildAIPromptInput,
+  BuildPaperAIPromptInput,
   ChatGPTOpenResult,
+  ChromeProfile,
   DashboardData,
   DocumentVersion,
   DocumentVersionInput,
@@ -54,9 +56,12 @@ import type {
   UniversityInput,
   VaultHealth,
   SelectedFile,
+  SourceEvidenceInput,
   PrepareEmailContextInput,
   ValidatedEmailDraft,
+  ValidatedPaperAIResult,
 } from "../types";
+import { isUnreadInboundEmail } from "../email";
 import { bridge, type WailsApp } from "./bridge";
 import { devPromptTemplates } from "./promptTemplates";
 
@@ -617,6 +622,10 @@ export const api = {
     return (await callBridge<Publication[]>("ListPublications")) ?? devPublications;
   },
 
+  async getPublication(id: string) {
+    return (await callBridge<Publication>("GetPublication", id)) ?? devPublications.find((publication) => publication.id === id) ?? null;
+  },
+
   async listEmails() {
     return (await callBridge<EmailRecord[]>("ListEmails")) ?? devEmails;
   },
@@ -627,6 +636,11 @@ export const api = {
 
   async selectDocumentFile(): Promise<SelectedFile | null> {
     const picked = await callBridge<SelectedFile>("SelectDocumentFile");
+    return picked ?? null;
+  },
+
+  async selectPaperPDFFile(): Promise<SelectedFile | null> {
+    const picked = await callBridge<SelectedFile>("SelectPaperPDFFile");
     return picked ?? null;
   },
 
@@ -694,6 +708,7 @@ export const api = {
         authors: input.authors ?? "",
         keywords: input.keywords ?? "",
         source: input.source ?? "",
+        pdfFilePath: input.pdfFilePath ?? "",
         relevanceScore: input.relevanceScore ?? 0,
         readStatus: input.readStatus ?? "To read",
         useInEmail: input.useInEmail ?? false,
@@ -747,6 +762,69 @@ export const api = {
       source: "DOI content negotiation",
       readStatus: "To read",
     } satisfies PublicationInput;
+  },
+
+  async buildPaperAIPrompt(input: BuildPaperAIPromptInput) {
+    const bridged = await callBridge<PromptResult>("BuildPaperAIPrompt", input);
+    if (bridged) {
+      return bridged;
+    }
+    const paper = devPublications.find((publication) => publication.id === input.publicationId);
+    const prompt = `You are helping me fill structured Paper data for my private PhD application command center.
+
+Purpose: I am reading this paper for PhD scholarship/programme fit and outreach preparation.
+
+Known paper metadata:
+- title: ${paper?.title ?? ""}
+- authors: ${paper?.authors ?? ""}
+- year: ${paper?.year ?? 0}
+- journal: ${paper?.journal ?? ""}
+- doi: ${paper?.doi ?? ""}
+- url: ${paper?.url ?? ""}
+
+Return strictly valid JSON only with title, authors, year, journal, doi, url, abstract, keywords, relevanceScore, readStatus, mainIdea, whyRelevant, methodsData, researchGap, userNotes, and sources.`;
+    return {
+      prompt,
+      encodedLength: encodeURIComponent(prompt).length,
+      hasAttachments: Boolean(paper?.pdfFilePath),
+      attachmentSummary: paper?.pdfFilePath || "No paper PDF recorded.",
+    } satisfies PromptResult;
+  },
+
+  async validateAIPaperJSON(raw: string) {
+    const bridged = await callBridge<ValidatedPaperAIResult>("ValidateAIPaperJSON", raw);
+    if (bridged) {
+      return bridged;
+    }
+    const parsed = JSON.parse(raw) as PublicationInput & { sources?: SourceEvidenceInput[] };
+    return { paper: parsed, sources: parsed.sources ?? [] } satisfies ValidatedPaperAIResult;
+  },
+
+  async savePublicationSourceRecords(publicationId: string, sources: SourceEvidenceInput[]) {
+    await callBridge<void>("SavePublicationSourceRecords", publicationId, sources);
+  },
+
+  async copyPublicationPDFToClipboard(publicationId: string) {
+    const bridged = await callBridge<AttachmentPackResult>("CopyPublicationPDFToClipboard", publicationId);
+    if (bridged) {
+      return bridged;
+    }
+    const paper = devPublications.find((publication) => publication.id === publicationId);
+    const path = paper?.pdfFilePath ?? "";
+    if (path) {
+      await navigator.clipboard?.writeText(path);
+    }
+    return {
+      filePaths: path ? [path] : [],
+      packPath: "",
+      tempDir: "",
+      copiedToClipboard: false,
+      clipboardMode: "paths",
+      unsupportedReason: "Browser preview cannot copy files directly.",
+      message: path ? "Paper PDF path copied. In desktop mode the app copies the file directly." : "No paper PDF recorded.",
+      selectedFileCount: path ? 1 : 0,
+      selectedTotalBytes: 0,
+    } satisfies AttachmentPackResult;
   },
 
   async deletePublication(id: string) {
@@ -1065,7 +1143,7 @@ ${context.contextJson}`;
     }
     const thread = devEmails.filter((email) => email.threadId === id || email.id === id);
     devEmails = devEmails.map((email) =>
-      thread.some((row) => row.id === email.id) && email.direction === "inbound" && ["received", "unread"].includes((email.status || "").toLowerCase())
+      thread.some((row) => row.id === email.id) && isUnreadInboundEmail(email)
         ? { ...email, status: "Read", updatedAt: isoNow() }
         : email,
     );
@@ -1209,17 +1287,32 @@ ${context.contextJson}`;
       (await callBridge<AppSettings>("GetSettings")) ?? {
         vaultRoot: "D:\\PhD_Command_Center",
         dbPath: "C:\\Users\\temp\\AppData\\Roaming\\PhD Scholarship Command Center\\command-center.sqlite",
+        preferredChromeProfileDir: "",
+        preferredChromeProfileName: "",
+        preferredChromeProfileEmail: "",
       }
     );
   },
 
-  async updateSettings(input: { vaultRoot: string }) {
+  async updateSettings(input: {
+    vaultRoot: string;
+    preferredChromeProfileDir?: string;
+    preferredChromeProfileName?: string;
+    preferredChromeProfileEmail?: string;
+  }) {
     return (
       (await callBridge<AppSettings>("UpdateSettings", input)) ?? {
         vaultRoot: input.vaultRoot,
         dbPath: "C:\\Users\\temp\\AppData\\Roaming\\PhD Scholarship Command Center\\command-center.sqlite",
+        preferredChromeProfileDir: input.preferredChromeProfileDir ?? "",
+        preferredChromeProfileName: input.preferredChromeProfileName ?? "",
+        preferredChromeProfileEmail: input.preferredChromeProfileEmail ?? "",
       }
     );
+  },
+
+  async listChromeProfiles() {
+    return (await callBridge<ChromeProfile[]>("ListChromeProfiles")) ?? [];
   },
 
   async verifyVaultHealth() {
@@ -1246,7 +1339,8 @@ ${context.contextJson}`;
         imapPort: 993,
         imapUsername: "",
         imapPasswordSet: false,
-        syncEnabled: false,
+        syncEnabled: true,
+        syncIntervalMinutes: 15,
         professorMatchMode: "known_contacts",
         lastSyncAt: "",
         statusMessage: "Mail sync is not configured yet.",

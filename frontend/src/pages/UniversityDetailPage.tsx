@@ -1,18 +1,18 @@
 import * as React from "react";
 import { Link, useParams } from "react-router-dom";
-import { CalendarClock, Camera, ClipboardList, Edit3, ExternalLink, FileText, FlaskConical, GraduationCap, Link as LinkIcon, Mail, MapPin, Plus, Trash2, UserPlus, Users, WalletCards } from "lucide-react";
+import { CalendarClock, ClipboardList, Edit3, FileText, Mail, MapPin, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { AutocompleteCombobox, type AutocompleteOption } from "@/components/shared/AutocompleteCombobox";
 import { JsonSmartFill } from "@/components/shared/JsonSmartFill";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Input, Textarea } from "@/components/ui/input";
-import { FitScoreBadge, PriorityBadge, StatusBadge } from "@/components/shared/StatusBadge";
+import { Textarea } from "@/components/ui/input";
+import { PriorityBadge, StatusBadge } from "@/components/shared/StatusBadge";
 import { Field, SelectField } from "@/components/shared/FormFields";
 import { api } from "@/lib/api";
 import { ProfessorLinksEditor, ProfessorPublicationsEditor } from "@/pages/ProfessorsPage";
-import { applicationStyleOptions, fundingStatusOptions, priorityOptions, supervisionStatusOptions } from "@/lib/options";
+import { fundingStatusOptions, supervisionStatusOptions } from "@/lib/options";
 import { formatDate } from "@/lib/utils";
 import type { ApplicationFolder, DocumentVersion, EmailRecord, Lab, LabInput, Professor, ProfessorInput, Task, University, UniversityContact, UniversityContactInput, UniversityInput } from "@/lib/types";
 import { imageSrc, initials } from "./university-detail/helpers";
@@ -104,13 +104,8 @@ const universityJsonExample = {
   logoImagePath: "",
   coverImagePath: "",
   officialUrl: "",
-  graduateResearchUrl: "",
-  scholarshipUrl: "",
-  applicationPortalUrl: "",
-  applicationStyle: "Unknown",
-  priority: "Medium",
   status: "active",
-  notes: "",
+  notes: "Admissions emails, useful university-wide contact links, notable departments, and source notes.",
   sources: [],
 };
 
@@ -569,15 +564,10 @@ export function UniversityDetailPage() {
               <Field label="State / Province" value={universityForm.state ?? ""} onChange={(value) => setUniversityForm({ ...universityForm, state: value })} />
               <ImageField label="Logo / profile image" value={universityForm.logoImagePath ?? ""} onPick={() => void pickImage("logoImagePath")} onChange={(value) => setUniversityForm({ ...universityForm, logoImagePath: value })} />
               <ImageField label="Cover image" value={universityForm.coverImagePath ?? ""} onPick={() => void pickImage("coverImagePath")} onChange={(value) => setUniversityForm({ ...universityForm, coverImagePath: value })} />
-              <SelectField label="Application Style" value={universityForm.applicationStyle ?? "Unknown"} options={applicationStyleOptions} onChange={(value) => setUniversityForm({ ...universityForm, applicationStyle: value })} />
-              <SelectField label="Priority" value={universityForm.priority ?? "Medium"} options={priorityOptions} onChange={(value) => setUniversityForm({ ...universityForm, priority: value })} />
               <Field label="Official URL" value={universityForm.officialUrl ?? ""} onChange={(value) => setUniversityForm({ ...universityForm, officialUrl: value })} />
-              <Field label="Graduate Research URL" value={universityForm.graduateResearchUrl ?? ""} onChange={(value) => setUniversityForm({ ...universityForm, graduateResearchUrl: value })} />
-              <Field label="Scholarship URL" value={universityForm.scholarshipUrl ?? ""} onChange={(value) => setUniversityForm({ ...universityForm, scholarshipUrl: value })} />
-              <Field label="Application Portal URL" value={universityForm.applicationPortalUrl ?? ""} onChange={(value) => setUniversityForm({ ...universityForm, applicationPortalUrl: value })} />
-              <label className="md:col-span-2"><span className="mb-1 block text-xs font-medium text-text-secondary">Notes</span><Textarea value={universityForm.notes ?? ""} onChange={(event) => setUniversityForm({ ...universityForm, notes: event.target.value })} /></label>
+              <label className="md:col-span-2"><span className="mb-1 block text-xs font-medium text-text-secondary">University-wide notes and contacts</span><Textarea value={universityForm.notes ?? ""} onChange={(event) => setUniversityForm({ ...universityForm, notes: event.target.value })} placeholder="Admissions emails, graduate school contacts, official source notes, domains, and general institution facts." /></label>
             </div>
-            <JsonSmartFill<UniversityInput> entityType="University" form={universityForm} requiredFields={["name"]} example={universityJsonExample} onApply={(payload) => setUniversityForm((current) => current ? { ...current, ...payload } : current)} />
+            <JsonSmartFill<UniversityInput> entityType="University" form={universityForm} requiredFields={["name"]} example={universityJsonExample} promptHint="For universities, focus on institution identity, official website, logo/cover image URLs if reliably available, public admissions or graduate-school emails, and university-wide contact facts. Do not return programme, scholarship, deadline, or application-portal fields here; those belong to application/program records." onApply={(payload) => setUniversityForm((current) => current ? { ...current, ...payload } : current)} />
           </div>
         ) : null}
       </Dialog>

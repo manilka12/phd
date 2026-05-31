@@ -362,6 +362,7 @@ export function buildMockFolderDetail(id: string): ApplicationFolderDetail {
         authors: "Chen, D.; Lee, M.",
         keywords: "AI adoption, SMEs",
         source: "manual",
+        pdfFilePath: "",
         relevanceScore: 91,
         readStatus: "To read",
         useInEmail: true,

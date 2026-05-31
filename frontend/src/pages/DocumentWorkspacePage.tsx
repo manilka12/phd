@@ -1,14 +1,16 @@
 import * as React from "react";
 import { Link, useParams } from "react-router-dom";
-import { ExternalLink, FileText, Plus, Upload } from "lucide-react";
+import { ExternalLink, FileText, Plus } from "lucide-react";
+import { SelectedFilePanel } from "@/components/documents/SelectedFilePanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Input, Textarea } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { EntityChip } from "@/components/shared/EntityChip";
 import { Field, SelectField } from "@/components/shared/FormFields";
+import { Panel } from "@/components/shared/Panel";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { api } from "@/lib/api";
 import { documentStatusOptions } from "@/lib/options";
@@ -305,16 +307,7 @@ function DocumentWorkspace({ kind }: { kind: WorkspaceKind }) {
               {professors.map((professor) => <option key={professor.id} value={professor.id}>{professor.fullName}</option>)}
             </Select>
           </label>
-          <div className="md:col-span-2 rounded-md border border-border bg-slate-950/30 p-3">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="text-xs font-medium text-text-primary">Selected file</div>
-                <div className="mt-1 break-all text-xs text-text-secondary">{form.filePath || "No file selected yet"}</div>
-              </div>
-              <Button type="button" variant="secondary" onClick={() => void pickFile()}><Upload className="h-4 w-4" /> Upload / Select File</Button>
-            </div>
-            <input ref={fileInputRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.rtf,.odt,.txt,.png,.jpg,.jpeg" onChange={fallbackFile} />
-          </div>
+          <SelectedFilePanel filePath={form.filePath} inputRef={fileInputRef} onPick={() => void pickFile()} onFallbackFile={fallbackFile} />
           <label className="md:col-span-2">
             <span className="mb-1 block text-xs font-medium text-text-secondary">Topic / Use Case</span>
             <Textarea value={form.topic ?? ""} onChange={(event) => update("topic", event.target.value)} />
@@ -330,7 +323,7 @@ function Metric({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 function Info({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
-  return <div className={`rounded-md border border-border bg-slate-950/30 p-3 ${wide ? "md:col-span-2" : ""}`}><div className="text-xs text-text-secondary">{label}</div><div className="mt-1 break-all text-sm text-text-primary">{value}</div></div>;
+  return <Panel className={wide ? "md:col-span-2" : ""}><div className="text-xs text-text-secondary">{label}</div><div className="mt-1 break-all text-sm text-text-primary">{value}</div></Panel>;
 }
 
 function Empty({ text }: { text: string }) {

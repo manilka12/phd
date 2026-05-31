@@ -139,6 +139,10 @@ func (a *App) UpdateSettings(input models.AppSettingsInput) (models.AppSettings,
 	return a.ensureStore().UpdateSettings(input)
 }
 
+func (a *App) ListChromeProfiles() ([]models.ChromeProfile, error) {
+	return services.ListChromeProfiles()
+}
+
 func (a *App) VerifyVaultHealth() (models.VaultHealth, error) {
 	return a.ensureStore().VerifyVaultHealth()
 }
@@ -335,6 +339,31 @@ func (a *App) SelectDocumentFile() (models.SelectedFile, error) {
 	}, nil
 }
 
+func (a *App) SelectPaperPDFFile() (models.SelectedFile, error) {
+	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title: "Select paper PDF",
+		Filters: []wailsruntime.FileFilter{
+			{DisplayName: "PDF Files", Pattern: "*.pdf"},
+			{DisplayName: "All Files", Pattern: "*.*"},
+		},
+	})
+	if err != nil {
+		return models.SelectedFile{}, err
+	}
+	if strings.TrimSpace(path) == "" {
+		return models.SelectedFile{}, nil
+	}
+	name := filepath.Base(path)
+	extension := strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".")
+	return models.SelectedFile{
+		Path:      path,
+		Name:      name,
+		BaseTitle: strings.TrimSuffix(name, filepath.Ext(name)),
+		Extension: extension,
+		FileType:  extension,
+	}, nil
+}
+
 func (a *App) SelectImageFile() (models.SelectedFile, error) {
 	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title: "Select image",
@@ -368,12 +397,64 @@ func (a *App) CreatePublication(input models.PublicationInput) (models.Publicati
 	return a.ensureStore().CreatePublication(input)
 }
 
+func (a *App) GetPublication(id string) (models.Publication, error) {
+	return a.ensureStore().GetPublicationRow(id)
+}
+
 func (a *App) UpdatePublication(id string, input models.PublicationInput) (models.Publication, error) {
 	return a.ensureStore().UpdatePublication(id, input)
 }
 
 func (a *App) FetchPublicationMetadata(identifier string) (models.PublicationInput, error) {
 	return a.ensureStore().FetchPublicationMetadata(identifier)
+}
+
+func (a *App) BuildPaperAIPrompt(input models.BuildPaperAIPromptInput) (models.PromptResult, error) {
+	return a.ensureStore().BuildPaperAIPrompt(input)
+}
+
+func (a *App) ValidateAIPaperJSON(raw string) (models.ValidatedPaperAIResult, error) {
+	return a.ensureStore().ValidateAIPaperJSON(raw)
+}
+
+func (a *App) SavePublicationSourceRecords(publicationID string, sources []models.SourceEvidenceInput) error {
+	return a.ensureStore().SavePublicationSourceRecords(publicationID, sources)
+}
+
+func (a *App) CopyPublicationPDFToClipboard(publicationID string) (models.AttachmentPackResult, error) {
+	paper, err := a.ensureStore().GetPublicationRow(publicationID)
+	if err != nil {
+		return models.AttachmentPackResult{}, err
+	}
+	path := strings.TrimSpace(paper.PDFFilePath)
+	if path == "" {
+		return models.AttachmentPackResult{}, nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return models.AttachmentPackResult{}, err
+	}
+	if info.IsDir() {
+		return models.AttachmentPackResult{}, nil
+	}
+	result := models.AttachmentPackResult{
+		FilePaths:          []string{path},
+		SelectedFileCount:  1,
+		SelectedTotalBytes: info.Size(),
+	}
+	if err := services.CopyFilesToClipboard([]string{path}); err == nil {
+		result.CopiedToClipboard = true
+		result.ClipboardMode = "files"
+		result.Message = "Paper PDF copied. Go to ChatGPT and paste using Ctrl+V."
+		return result, nil
+	} else {
+		result.CopiedToClipboard = false
+		result.ClipboardMode = "paths"
+		result.UnsupportedReason = err.Error()
+		result.Message = "Paper PDF path copied. If file paste is unavailable, upload or drag the file manually."
+		_ = wailsruntime.ClipboardSetText(a.ctx, path)
+		return result, nil
+	}
 }
 
 func (a *App) CreateEmail(input models.EmailInput) (models.Email, error) {
@@ -398,7 +479,7 @@ func (a *App) OpenChatGPTWithPrompt(prompt string) (models.ChatGPTOpenResult, er
 	if len(encoded) <= 6000 {
 		result.URL = "https://chatgpt.com/?q=" + encoded
 		result.Message = "ChatGPT will open with the prompt loaded. If attachments are selected, return here and copy them."
-		wailsruntime.BrowserOpenURL(a.ctx, result.URL)
+		a.openChatGPTURL(result.URL)
 		return result, nil
 	}
 	if err := wailsruntime.ClipboardSetText(a.ctx, prompt); err != nil {
@@ -408,8 +489,24 @@ func (a *App) OpenChatGPTWithPrompt(prompt string) (models.ChatGPTOpenResult, er
 	result.CopiedToClipboard = true
 	result.PromptTooLarge = true
 	result.Message = "Prompt was too large to load through the browser URL. It has been copied instead. Paste it into ChatGPT using Ctrl+V."
-	wailsruntime.BrowserOpenURL(a.ctx, result.URL)
+	a.openChatGPTURL(result.URL)
 	return result, nil
+}
+
+func (a *App) openChatGPTURL(targetURL string) {
+	settings, err := a.ensureStore().GetSettings()
+	if err == nil && strings.TrimSpace(settings.PreferredChromeProfileDir) != "" {
+		if chromePath := services.ChromeExecutablePath(); chromePath != "" {
+			args := []string{
+				"--profile-directory=" + settings.PreferredChromeProfileDir,
+				targetURL,
+			}
+			if err := exec.Command(chromePath, args...).Start(); err == nil {
+				return
+			}
+		}
+	}
+	wailsruntime.BrowserOpenURL(a.ctx, targetURL)
 }
 
 func (a *App) PrepareAttachmentPack(input models.AttachmentPackInput) (models.AttachmentPackResult, error) {

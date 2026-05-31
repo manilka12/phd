@@ -174,24 +174,25 @@ func (s *Store) DeleteDocumentVersion(id string) error {
 	if id == "" {
 		return errors.New("document id is required")
 	}
-	var documentID string
-	_ = s.database.Conn.QueryRow("SELECT document_id FROM document_versions WHERE id = ?", id).Scan(&documentID)
-	for _, stmt := range []string{
-		"UPDATE email_attachments SET document_version_id = NULL WHERE document_version_id = ?",
-		"DELETE FROM folder_documents WHERE document_version_id = ?",
-		"DELETE FROM vault_files WHERE entity_type = 'document_version' AND entity_id = ?",
-		"DELETE FROM search_index WHERE entity_type = 'document' AND entity_id = ?",
-		"DELETE FROM timeline_events WHERE entity_type = 'document' AND entity_id = ?",
-	} {
-		if _, err := s.database.Conn.Exec(stmt, id); err != nil {
+	return s.withTx(func(tx *sql.Tx) error {
+		var documentID string
+		_ = tx.QueryRow("SELECT document_id FROM document_versions WHERE id = ?", id).Scan(&documentID)
+		if err := execDeleteStatements(tx, id, []string{
+			"UPDATE email_attachments SET document_version_id = NULL WHERE document_version_id = ?",
+			"DELETE FROM folder_documents WHERE document_version_id = ?",
+			"DELETE FROM vault_files WHERE entity_type = 'document_version' AND entity_id = ?",
+			"DELETE FROM search_index WHERE entity_type = 'document' AND entity_id = ?",
+			"DELETE FROM timeline_events WHERE entity_type = 'document' AND entity_id = ?",
+		}); err != nil {
 			return err
 		}
-	}
-	if _, err := s.database.Conn.Exec("DELETE FROM document_versions WHERE id = ?", id); err != nil {
-		return err
-	}
-	if documentID != "" && count(s.database.Conn, "SELECT COUNT(*) FROM document_versions WHERE document_id = ?", documentID) == 0 {
-		_, _ = s.database.Conn.Exec("DELETE FROM documents WHERE id = ?", documentID)
-	}
-	return nil
+		if _, err := tx.Exec("DELETE FROM document_versions WHERE id = ?", id); err != nil {
+			return err
+		}
+		if documentID != "" && countQuery(tx, "SELECT COUNT(*) FROM document_versions WHERE document_id = ?", documentID) == 0 {
+			_, err := tx.Exec("DELETE FROM documents WHERE id = ?", documentID)
+			return err
+		}
+		return nil
+	})
 }

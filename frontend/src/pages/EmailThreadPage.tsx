@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EntityChip } from "@/components/shared/EntityChip";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { api } from "@/lib/api";
+import { isUnreadInboundEmail } from "@/lib/email";
 import { formatDate } from "@/lib/utils";
 import type { ApplicationFolder, EmailRecord, Professor, University, UniversityContact } from "@/lib/types";
 
@@ -51,7 +52,7 @@ export function EmailThreadPage() {
     })
     .sort((first, second) => (first.receivedAt || first.sentAt || first.createdAt).localeCompare(second.receivedAt || second.sentAt || second.createdAt));
   const unreadReadTargets = thread
-    .filter((email) => email.direction === "inbound" && ["received", "unread"].includes((email.status || "").toLowerCase()))
+    .filter(isUnreadInboundEmail)
     .map((email) => email.threadId || email.id);
   const unreadReadSignature = Array.from(new Set(unreadReadTargets)).sort().join("|");
 
@@ -109,6 +110,8 @@ function ThreadMessage({ email, professorName }: { email: EmailRecord; professor
   const date = email.receivedAt || email.sentAt || email.createdAt;
   const sender = email.senderEmail || (inbound ? professorName : "You");
   const recipient = email.recipientEmails || (inbound ? "You" : professorName);
+  const body = email.body || email.snippet || "";
+  const bodyParts = splitQuotedBody(body);
 
   return (
     <div className={`rounded-lg border p-4 ${inbound ? "border-cyan-400/30 bg-cyan-400/5" : "border-border bg-slate-950/30"}`}>
@@ -123,8 +126,27 @@ function ThreadMessage({ email, professorName }: { email: EmailRecord; professor
         <StatusBadge value={email.status} />
       </div>
       <div className="mt-3 text-sm font-semibold text-text-primary">{email.subject || "No subject"}</div>
-      {email.body || email.snippet ? <div className="mt-3 whitespace-pre-wrap rounded-md border border-border/70 bg-slate-950/40 p-3 text-sm text-text-secondary">{email.body || email.snippet}</div> : <div className="mt-3 rounded-md border border-border/70 bg-slate-950/40 p-3 text-sm text-text-secondary">No message body saved.</div>}
+      {body ? (
+        <div className="mt-3 rounded-md border border-border/70 bg-slate-950/40 p-3 text-sm text-text-secondary">
+          {bodyParts.main ? <div className="whitespace-pre-wrap leading-relaxed">{bodyParts.main}</div> : null}
+          {bodyParts.quoted ? (
+            <details className="mt-3 rounded-md border border-slate-700/70 bg-slate-950/60">
+              <summary className="cursor-pointer px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Show quoted previous message
+              </summary>
+              <div className="max-h-80 overflow-auto whitespace-pre-wrap border-t border-slate-800 px-3 py-2 text-xs leading-relaxed text-slate-400">
+                {bodyParts.quoted}
+              </div>
+            </details>
+          ) : null}
+        </div>
+      ) : <div className="mt-3 rounded-md border border-border/70 bg-slate-950/40 p-3 text-sm text-text-secondary">No message body saved.</div>}
       {email.mailbox || email.providerMessageId ? <div className="mt-2 text-[11px] text-text-secondary">{[email.mailbox, email.providerMessageId].filter(Boolean).join(" · ")}</div> : null}
+      {email.externalProvider === "imap" ? (
+        <div className="mt-2 rounded-md border border-slate-700/70 bg-slate-950/35 p-2 text-[11px] text-text-secondary">
+          IMAP sync currently imports message bodies and headers only. Attachment download is not enabled for this synced message.
+        </div>
+      ) : null}
       {email.notes && !email.notes.toLowerCase().startsWith("imported from imap by ") ? <div className="mt-3 rounded-md border border-amber-400/20 bg-amber-400/5 p-3 text-xs text-amber-100">{email.notes}</div> : null}
     </div>
   );
@@ -132,4 +154,18 @@ function ThreadMessage({ email, professorName }: { email: EmailRecord; professor
 
 function normalizeEmailSubject(subject: string) {
   return (subject || "No subject").replace(/^(re|fw|fwd):\s*/i, "").trim().toLowerCase();
+}
+
+function splitQuotedBody(body: string) {
+  const normalized = body.replace(/\r\n/g, "\n");
+  const lineMarker = normalized.search(/(^|\n)\s*(On .{8,240}?wrote:|>)/i);
+  const inlineMarker = normalized.search(/\sOn .{8,240}?wrote:\s*/i);
+  const marker = lineMarker >= 0 ? lineMarker : inlineMarker;
+  if (marker < 0) {
+    return { main: normalized.trim(), quoted: "" };
+  }
+  return {
+    main: normalized.slice(0, marker).trim(),
+    quoted: normalized.slice(marker).trim(),
+  };
 }

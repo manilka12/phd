@@ -152,42 +152,45 @@ func (s *Store) DeleteUniversity(id string) error {
 	if id == "" {
 		return errors.New("university id is required")
 	}
-	rows, err := s.database.Conn.Query("SELECT id FROM application_folders WHERE university_id = ?", id)
-	if err != nil {
+	return s.withTx(func(tx *sql.Tx) error {
+		rows, err := tx.Query("SELECT id FROM application_folders WHERE university_id = ?", id)
+		if err != nil {
+			return err
+		}
+		folderIDs := []string{}
+		for rows.Next() {
+			var folderID string
+			if err := rows.Scan(&folderID); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			folderIDs = append(folderIDs, folderID)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+
+		for _, folderID := range folderIDs {
+			if err := s.deleteApplicationFolderTx(tx, folderID); err != nil {
+				return err
+			}
+		}
+		if err := execDeleteStatements(tx, id, []string{
+			"UPDATE professors SET university_id = NULL WHERE university_id = ?",
+			"UPDATE document_versions SET university_id = NULL WHERE university_id = ?",
+			"UPDATE emails SET university_id = NULL WHERE university_id = ?",
+			"DELETE FROM university_contacts WHERE university_id = ?",
+			"DELETE FROM scholarships WHERE university_id = ?",
+			"DELETE FROM labs WHERE university_id = ?",
+			"DELETE FROM programs WHERE university_id = ?",
+			"DELETE FROM source_records WHERE entity_type = 'university' AND entity_id = ?",
+			"DELETE FROM vault_files WHERE entity_type = 'university' AND entity_id = ?",
+			"DELETE FROM search_index WHERE entity_type = 'university' AND entity_id = ?",
+			"DELETE FROM timeline_events WHERE entity_type = 'university' AND entity_id = ?",
+		}); err != nil {
+			return err
+		}
+		_, err = tx.Exec("DELETE FROM universities WHERE id = ?", id)
 		return err
-	}
-	folderIDs := []string{}
-	for rows.Next() {
-		var folderID string
-		if err := rows.Scan(&folderID); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		folderIDs = append(folderIDs, folderID)
-	}
-	_ = rows.Close()
-	for _, folderID := range folderIDs {
-		if err := s.DeleteApplicationFolder(folderID); err != nil {
-			return err
-		}
-	}
-	for _, stmt := range []string{
-		"UPDATE professors SET university_id = NULL WHERE university_id = ?",
-		"UPDATE document_versions SET university_id = NULL WHERE university_id = ?",
-		"UPDATE emails SET university_id = NULL WHERE university_id = ?",
-		"DELETE FROM university_contacts WHERE university_id = ?",
-		"DELETE FROM scholarships WHERE university_id = ?",
-		"DELETE FROM labs WHERE university_id = ?",
-		"DELETE FROM programs WHERE university_id = ?",
-		"DELETE FROM source_records WHERE entity_type = 'university' AND entity_id = ?",
-		"DELETE FROM vault_files WHERE entity_type = 'university' AND entity_id = ?",
-		"DELETE FROM search_index WHERE entity_type = 'university' AND entity_id = ?",
-		"DELETE FROM timeline_events WHERE entity_type = 'university' AND entity_id = ?",
-	} {
-		if _, err := s.database.Conn.Exec(stmt, id); err != nil {
-			return err
-		}
-	}
-	_, err = s.database.Conn.Exec("DELETE FROM universities WHERE id = ?", id)
-	return err
+	})
 }

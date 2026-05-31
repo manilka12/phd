@@ -1,56 +1,51 @@
 import * as React from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowUpRight,
   BookOpen,
+  Brain,
+  BriefcaseBusiness,
   CalendarClock,
-  ChevronRight,
   ExternalLink,
   FileText,
   FolderKanban,
-  Globe,
   GraduationCap,
   Link as LinkIcon,
   Mail,
-  MessageSquare,
   MapPin,
+  MessageSquare,
   Phone,
   Plus,
   Send,
+  Sparkles,
+  Star,
   UserRound,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FitScoreBadge, StatusBadge } from "@/components/shared/StatusBadge";
-import { PublicationDoiAutofill } from "@/components/shared/PublicationDoiAutofill";
+import { PaperBasicsForm } from "@/components/shared/PaperBasicsForm";
 import { api } from "@/lib/api";
+import { isUnreadInboundEmail } from "@/lib/email";
 import { contactStageOptions, replyOutcomeOptions } from "@/lib/options";
 import { formatDate } from "@/lib/utils";
-import type { ProfessorDetail, PublicationInput } from "@/lib/types";
-import { imageSrc, initials, outreachColor } from "./professor-detail/helpers";
-import {
-  EmptyPanel,
-  EmailConversationCard,
-  groupEmailConversations,
-  InfoRow,
-  OverviewMetric,
-  PaperCard,
-  PreviewPanel,
-  TimelineItem,
-} from "./professor-detail/ProfessorDetailPanels";
+import type { ApplicationFolder, EmailRecord, OpportunityProfessor, ProfessorDetail, PublicationInput } from "@/lib/types";
+import { imageSrc, initials } from "./professor-detail/helpers";
+import { groupEmailConversations, type EmailConversation } from "./professor-detail/ProfessorDetailPanels";
 
-/* ─── main page ─── */
+const tabs = ["Overview", "Publications", "Emails", "Applications", "Documents Sent", "Timeline"];
+
 export function ProfessorDetailPage() {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
   const [detail, setDetail] = React.useState<ProfessorDetail | null>(null);
   const [photoFailed, setPhotoFailed] = React.useState(false);
   const [paperOpen, setPaperOpen] = React.useState(false);
+  const [activeTab, setActiveTab] = React.useState("Overview");
   const [paperForm, setPaperForm] = React.useState<PublicationInput>({
     title: "",
     authors: "",
@@ -62,7 +57,6 @@ export function ProfessorDetailPage() {
     keywords: "",
     relevanceScore: 0,
     readStatus: "To read",
-    useInEmail: false,
     userNotes: "",
   });
 
@@ -105,18 +99,20 @@ export function ProfessorDetailPage() {
         }]
       : [];
 
-  const unreadCount = detail.emails.filter((e) => e.status === "Received" || e.status === "Unread").length;
+  const unreadCount = detail.emails.filter(isUnreadInboundEmail).length;
   const conversations = groupEmailConversations(detail.emails);
   const outreachByFolder = new Map((detail.opportunityOutreach ?? []).map((item) => [item.folderId, item]));
   const latestEmail = [...detail.emails].sort((first, second) =>
     (second.receivedAt || second.sentAt || second.createdAt).localeCompare(first.receivedAt || first.sentAt || first.createdAt),
   )[0];
+  const primaryOutreach = detail.opportunityOutreach[0];
+  const primaryFolder = detail.folders[0];
 
   async function saveProfessorPaper() {
     if (!paperForm.title?.trim()) {
       return;
     }
-    await api.createPublication({
+    const created = await api.createPublication({
       ...paperForm,
       professorId: professor.id,
       professorIds: [professor.id],
@@ -132,11 +128,11 @@ export function ProfessorDetailPage() {
       keywords: "",
       relevanceScore: 0,
       readStatus: "To read",
-      useInEmail: false,
       userNotes: "",
     });
     setPaperOpen(false);
     refresh();
+    navigate(`/papers/${created.id}`);
   }
 
   async function updateProgrammeStage(folderId: string, stage: string) {
@@ -165,459 +161,279 @@ export function ProfessorDetailPage() {
   }
 
   return (
-    <div className="space-y-5 p-5">
-      {/* ── Hero Section (spec §11.2) ── */}
-      <div className="rounded-xl border border-border bg-surface p-6">
-        <Link to="/professors" className="mb-4 inline-flex items-center gap-1 text-xs text-text-secondary transition hover:text-accent-blue">
-          <ChevronRight className="h-3 w-3 rotate-180" /> Professors
-        </Link>
-
-        <div className="flex flex-wrap items-start gap-5">
-          {/* Photo / Initials */}
-          <div className="flex h-24 w-24 shrink-0 overflow-hidden rounded-full border-2 border-border">
-            {photo && !photoFailed ? (
-              <img
-                src={photo}
-                alt=""
-                className="h-full w-full object-cover"
-                onError={() => setPhotoFailed(true)}
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-purple-500/40 to-sky-500/40">
-                <span className="text-2xl font-semibold text-white">{initials(professor.fullName)}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Identity */}
-          <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-text-primary">{professor.fullName}</h1>
-            <p className="mt-1 text-sm text-text-secondary">
-              {professor.title || "Professor"}
-              {professor.departmentName ? ` · ${professor.departmentName}` : ""}
-            </p>
-
-            {/* University + Lab links */}
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-              {professor.universityName ? (
-                <Link
-                  to={professor.universityId ? `/universities/${professor.universityId}` : "#"}
-                  className="inline-flex items-center gap-1 text-accent-blue transition hover:underline"
-                >
-                  <GraduationCap className="h-3.5 w-3.5" />
-                  {professor.universityName}
-                  <ArrowUpRight className="h-3 w-3" />
-                </Link>
-              ) : null}
-            </div>
-
-            {/* Status badges */}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <FitScoreBadge value={professor.fitScore} />
-              <Badge tone={outreachColor(detail.opportunityOutreach?.[0]?.outreachStage || professor.outreachStatus)}>{detail.opportunityOutreach?.[0]?.outreachStage || professor.outreachStatus || "No programme outreach"}</Badge>
-              <Badge tone="blue">{professor.supervisionStatus || "Supervision unknown"}</Badge>
-              <Badge tone="purple">{professor.fundingStatus || "Funding unknown"}</Badge>
-            </div>
-
-            {/* Email + unread */}
-            <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
-              {professor.email ? (
-                <span className="flex items-center gap-1.5 text-text-secondary">
-                  <Mail className="h-3.5 w-3.5 text-accent-cyan" />
-                  <span className="font-mono text-text-primary">{professor.email}</span>
-                </span>
-              ) : null}
-              {unreadCount > 0 ? (
-                <span className="rounded-full border border-sky-400/30 bg-sky-400/15 px-2 py-0.5 text-[10px] font-mono text-sky-300">
-                  {unreadCount} unread
-                </span>
-              ) : null}
-            </div>
-
-            {profileLinks.length ? (
-              <div className="mt-3 flex flex-wrap gap-2 text-xs text-text-secondary">
-                {profileLinks.map((link) => (
-                  <a
-                    key={`${link.linkType}-${link.url}`}
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-md border border-border bg-slate-950/40 px-2 py-1 transition hover:border-sky-400/50 hover:text-accent-blue"
-                  >
-                    <LinkIcon className="h-3 w-3" />
-                    {link.label || link.linkType.replace(/_/g, " ")}
-                    <ExternalLink className="h-2.5 w-2.5" />
-                  </a>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      {/* ── Tabs (spec §11.4) ── */}
-      <Tabs defaultValue="Overview">
-        <TabsList>
-          {["Overview", "Publications", "Emails", "Applications", "Documents Sent", "Timeline"].map((tab) => (
-            <TabsTrigger key={tab} value={tab}>
-              {tab}
-              {tab === "Emails" && unreadCount > 0 ? (
-                <span className="ml-1.5 rounded-full bg-sky-400/20 px-1.5 text-[10px] font-mono text-sky-300">{unreadCount}</span>
-              ) : null}
-              {tab === "Publications" && detail.papers.length > 0 ? (
-                <span className="ml-1.5 rounded-full bg-cyan-400/20 px-1.5 text-[10px] font-mono text-cyan-300">{detail.papers.length}</span>
-              ) : null}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-
-        {/* ── Overview Tab (spec §11.5) ── */}
-        <TabsContent value="Overview">
-          <div className="mb-5 grid gap-3 md:grid-cols-4">
-            <OverviewMetric icon={BookOpen} label="Publications" value={detail.papers.length} />
-            <OverviewMetric icon={MessageSquare} label="Email conversations" value={conversations.length} />
-            <OverviewMetric icon={FolderKanban} label="Applications" value={detail.folders.length} />
-            <OverviewMetric icon={FileText} label="Documents" value={detail.documents.length} />
-          </div>
-          <div className="grid gap-5 xl:grid-cols-3">
-            {/* Left: Bio & Research */}
-            <Card className="xl:col-span-2">
-              <CardHeader>
-                <CardTitle>Profile</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm text-text-secondary">
-                {/* Biography */}
-                <div>
-                  <div className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-slate-500">Biography</div>
-                  <p className="leading-relaxed">{professor.biography || "No biography saved."}</p>
+    <div className="min-h-full bg-[#020617] p-5 text-text-primary">
+      <div className="mx-auto max-w-[1540px] space-y-6">
+        <section className="overflow-hidden rounded-[2rem] border border-slate-800 bg-[radial-gradient(circle_at_top_left,rgba(34,211,238,0.16),transparent_32%),radial-gradient(circle_at_82%_18%,rgba(139,92,246,0.16),transparent_30%),linear-gradient(135deg,rgba(15,23,42,0.98),rgba(2,6,23,0.98))] shadow-2xl shadow-black/30">
+          <div className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+            <div>
+              <Link to="/professors" className="mb-5 inline-flex text-xs font-bold uppercase tracking-[0.22em] text-cyan-300/75 hover:text-cyan-200">
+                Professors / Supervisor dossier
+              </Link>
+              <div className="flex flex-wrap items-start gap-5">
+                <div className="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-3xl border border-cyan-400/25 bg-gradient-to-br from-violet-500/35 to-cyan-500/35 shadow-[0_0_40px_rgba(34,211,238,0.12)]">
+                  {photo && !photoFailed ? (
+                    <img src={photo} alt="" className="h-full w-full object-cover" onError={() => setPhotoFailed(true)} />
+                  ) : (
+                    <span className="text-3xl font-bold text-white">{initials(professor.fullName)}</span>
+                  )}
+                  <div className="absolute -bottom-2 -right-2 rounded-2xl border border-amber-400/20 bg-slate-950 px-2 py-1 text-xs font-bold text-amber-200">
+                    {professor.fitScore}%
+                  </div>
                 </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h1 className="break-words text-4xl font-semibold tracking-tight text-white">{professor.fullName}</h1>
+                    <Badge tone={toneForStatus(primaryOutreach?.outreachStage || professor.outreachStatus)}>{primaryOutreach?.outreachStage || professor.outreachStatus || "No outreach"}</Badge>
+                  </div>
+                  <p className="mt-2 text-base text-slate-300">
+                    {professor.title || "Professor"}{professor.departmentName ? ` · ${professor.departmentName}` : ""}
+                  </p>
+                  {professor.universityName ? (
+                    <Link to={professor.universityId ? `/universities/${professor.universityId}` : "#"} className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-cyan-300 hover:underline">
+                      <GraduationCap className="h-4 w-4" />
+                      {professor.universityName}
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                  ) : null}
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <FitScoreBadge value={professor.fitScore} />
+                    <Badge tone={toneForStatus(primaryOutreach?.outreachStage || professor.outreachStatus)}>{primaryOutreach?.outreachStage || professor.outreachStatus || "No outreach"}</Badge>
+                    <Badge tone={toneForStatus(professor.supervisionStatus)}>{professor.supervisionStatus || "Supervision unknown"}</Badge>
+                    <Badge tone={toneForStatus(professor.fundingStatus)}>{professor.fundingStatus || "Funding unknown"}</Badge>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
+                    <span className="inline-flex items-center gap-2 font-mono text-slate-200">
+                      <Mail className="h-4 w-4 text-cyan-300" />
+                      {professor.email || "No email"}
+                    </span>
+                    <span className="text-slate-500">Last checked {formatDate(professor.lastCheckedAt)}</span>
+                    {unreadCount ? <Badge tone="cyan">{unreadCount} unread</Badge> : null}
+                  </div>
+                  {profileLinks.length ? (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {profileLinks.map((link) => (
+                        <a key={`${link.linkType}-${link.url}`} href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950/45 px-2.5 py-1.5 text-xs text-slate-300 transition hover:border-cyan-400/50 hover:text-cyan-200">
+                          <LinkIcon className="h-3.5 w-3.5" />
+                          {link.label || link.linkType.replace(/_/g, " ")}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </div>
 
-                {/* Research Interests */}
-                <div className="rounded-md border border-border bg-slate-950/30 p-3">
-                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-slate-500">Research Interests</div>
-                  {professor.researchInterests ? (
-                    <div className="flex flex-wrap gap-2">
-                      {professor.researchInterests.split(/[,;·]/).map((interest) => {
-                        const trimmed = interest.trim();
-                        return trimmed ? (
-                          <span key={trimmed} className="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-2.5 py-1 text-xs text-cyan-200">
-                            {trimmed}
-                          </span>
-                        ) : null;
+            <div className="rounded-3xl border border-cyan-400/15 bg-slate-950/45 p-4">
+              <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
+                <Sparkles className="h-4 w-4 text-cyan-300" />
+                Next best action
+              </div>
+              <div className="rounded-2xl border border-violet-400/20 bg-violet-400/[0.07] p-4">
+                <div className="text-sm font-semibold text-violet-100">{primaryOutreach?.outreachStage || "No outreach"} - decision needed</div>
+                <p className="mt-2 text-sm leading-6 text-slate-300">
+                  {primaryFolder?.nextAction || "Review supervisor fit and decide the next outreach step."}
+                </p>
+                <div className="mt-3 text-xs text-slate-500">Next follow-up: {formatDate(primaryOutreach?.nextFollowUpDueAt || primaryFolder?.deadline)}</div>
+              </div>
+              <div className="mt-4 grid gap-2">
+                {primaryFolder ? (
+                  <>
+                    <Button className="w-full" onClick={() => void markProgrammeReply(primaryFolder.id)}>
+                      <Send className="h-4 w-4" />
+                      Mark reply received
+                    </Button>
+                    <Button variant="secondary" className="w-full" onClick={() => setPaperOpen(true)}>
+                      <BookOpen className="h-4 w-4" />
+                      Add paper
+                    </Button>
+                    <Button variant="secondary" className="w-full" onClick={() => navigate(`/applications/${primaryFolder.id}`)}>
+                      <FolderKanban className="h-4 w-4" />
+                      Open application
+                    </Button>
+                  </>
+                ) : (
+                  <Button variant="secondary" className="w-full" onClick={() => setPaperOpen(true)}>
+                    <BookOpen className="h-4 w-4" />
+                    Add paper
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <Tabs defaultValue="Overview" value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="sticky top-0 z-20 -mx-2 overflow-x-auto border-b border-slate-800 bg-[#020617]/90 px-2 py-3 backdrop-blur">
+            {tabs.map((tab) => {
+              const count = tab === "Publications" ? detail.papers.length : tab === "Emails" ? conversations.length : tab === "Applications" ? detail.folders.length : tab === "Documents Sent" ? detail.documents.length : 0;
+              return (
+                <TabsTrigger key={tab} value={tab} className="rounded-xl border-b-0 px-3 py-2 data-[state=active]:bg-cyan-400/10">
+                  {tab}
+                  {count ? <span className="ml-2 rounded-full bg-cyan-400/15 px-1.5 text-[10px] text-cyan-200">{count}</span> : null}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+
+          <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_330px]">
+            <div className="min-w-0">
+              <TabsContent value="Overview">
+                <div className="space-y-6">
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <MetricCard icon={BookOpen} label="Publications" value={detail.papers.length} note="Linked papers" />
+                    <MetricCard icon={MessageSquare} label="Email conversations" value={conversations.length} tone="purple" note={`${detail.emails.length} total messages`} />
+                    <MetricCard icon={FolderKanban} label="Applications" value={detail.folders.length} tone="amber" note="Active opportunities" />
+                    <MetricCard icon={FileText} label="Documents" value={detail.documents.length} note="Sent documents" />
+                  </div>
+                  <ApplicationRoadmap folder={primaryFolder} outreach={primaryOutreach} paperCount={detail.papers.length} documentCount={detail.documents.length} />
+                  <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_430px]">
+                    <ResearchNotebook professor={professor} />
+                    <ScoreCard detail={detail} />
+                  </div>
+                  <EvidenceStream detail={detail} latestEmail={latestEmail} />
+                </div>
+              </TabsContent>
+
+              <TabsContent value="Publications">
+                <PanelShell title={`Publications (${detail.papers.length})`} icon={BookOpen} action={<Button variant="secondary" onClick={() => setPaperOpen(true)}><Plus className="h-4 w-4" /> Add Paper</Button>}>
+                  {detail.papers.length ? (
+                    <div className="space-y-4">
+                      {detail.papers.map((paper) => (
+                        <Link key={paper.id} to={`/papers/${paper.id}`} className="block rounded-2xl border border-slate-800 bg-slate-950/45 p-5 transition hover:border-cyan-400/40">
+                          <div className="font-semibold text-white">{paper.title}</div>
+                          <div className="mt-2 text-sm text-slate-400">{paper.authors || "Unknown authors"}{paper.journal ? ` · ${paper.journal}` : ""}{paper.year ? ` · ${paper.year}` : ""}</div>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <Badge tone="cyan">{paper.readStatus || "To read"}</Badge>
+                            <Badge tone="orange">Relevance {paper.relevanceScore || 0}</Badge>
+                            {paper.doi ? <Badge tone="gray">DOI</Badge> : null}
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState icon={BookOpen} title="No publications linked" body="Add papers that support this professor fit or outreach angle." />
+                  )}
+                </PanelShell>
+              </TabsContent>
+
+              <TabsContent value="Emails">
+                <PanelShell title={`Email Conversations (${conversations.length})`} icon={Mail}>
+                  {conversations.length ? (
+                    <div className="space-y-4">
+                      {conversations.map((conversation) => <ConversationCard key={conversation.id} conversation={conversation} professorName={professor.fullName} />)}
+                    </div>
+                  ) : (
+                    <EmptyState icon={Mail} title="No email history" body="Run Mail Sync or record a manual email to connect conversations with this professor." />
+                  )}
+                </PanelShell>
+              </TabsContent>
+
+              <TabsContent value="Applications">
+                <PanelShell title={`Applications (${detail.folders.length})`} icon={FolderKanban}>
+                  {detail.folders.length ? (
+                    <div className="space-y-4">
+                      {detail.folders.map((folder) => {
+                        const outreach = outreachByFolder.get(folder.id);
+                        return (
+                          <div key={folder.id} className="rounded-2xl border border-slate-800 bg-slate-950/45 p-5">
+                            <div className="flex flex-wrap items-start justify-between gap-4">
+                              <div>
+                                <Link to={`/applications/${folder.id}`} className="font-semibold text-white hover:text-cyan-200">{folder.title || folder.programmeName || folder.programName || folder.universityName}</Link>
+                                <div className="mt-1 text-sm text-slate-400">{folder.universityName} · {folder.programmeName || folder.programName || "Programme not set"}</div>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                  <StatusBadge value={folder.status} />
+                                  <Badge tone={folder.priority === "High" ? "orange" : "blue"}>{folder.priority || "Medium"}</Badge>
+                                  <Badge tone={toneForStatus(outreach?.outreachStage)}>{outreach?.outreachStage || "Not contacted"}</Badge>
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                <Button variant="secondary" size="sm" onClick={() => void markProgrammeReply(folder.id)}>Reply</Button>
+                                <Button variant="secondary" size="sm" onClick={() => void markProgrammePositive(folder.id)}>Positive</Button>
+                                <Button variant="secondary" size="sm" onClick={() => void markProgrammeRejected(folder.id)}>Rejected</Button>
+                              </div>
+                            </div>
+                            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                              <label>
+                                <span className="mb-1 block text-xs text-text-secondary">Contact stage</span>
+                                <Select value={outreach?.outreachStage || "Not contacted"} onChange={(event) => void updateProgrammeStage(folder.id, event.target.value)}>
+                                  {contactStageOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                                </Select>
+                              </label>
+                              <label>
+                                <span className="mb-1 block text-xs text-text-secondary">Reply outcome</span>
+                                <Select value={outreach?.latestOutcome || "Neutral / needs reply"} onChange={(event) => void updateProgrammeOutcome(folder.id, event.target.value)}>
+                                  {replyOutcomeOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                                </Select>
+                              </label>
+                              <RoadmapStep title="Follow-up" value={formatDate(outreach?.nextFollowUpDueAt || folder.deadline)} />
+                              <RoadmapStep title="Next action" value={folder.nextAction || "Review next action"} tone="cyan" />
+                            </div>
+                          </div>
+                        );
                       })}
                     </div>
                   ) : (
-                    <span className="text-xs text-slate-500">Not recorded</span>
+                    <EmptyState icon={FolderKanban} title="No applications linked" body="Link this professor to an application to track outreach and decisions." />
                   )}
-                </div>
+                </PanelShell>
+              </TabsContent>
 
-                {/* Personal Notes */}
-                {professor.personalNotes ? (
-                  <div className="rounded-md border border-amber-400/20 bg-amber-400/5 p-3">
-                    <div className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-amber-400/60">Private Notes</div>
-                    <p className="whitespace-pre-wrap text-amber-200/80">{professor.personalNotes}</p>
-                  </div>
-                ) : null}
-
-                <div className="grid gap-3 md:grid-cols-2">
-                  <PreviewPanel
-                    icon={BookOpen}
-                    title="Recent Publications"
-                    items={detail.papers.slice(0, 3).map((paper) => ({
-                      label: paper.title,
-                      meta: [paper.year || "Year unknown", paper.journal || paper.doi || "No source"].filter(Boolean).join(" · "),
-                      href: `/papers/${paper.id}`,
-                    }))}
-                    empty="No publications linked yet."
-                  />
-                  <PreviewPanel
-                    icon={Mail}
-                    title="Latest Email"
-                    items={latestEmail ? [{
-                      label: latestEmail.subject || "No subject",
-                      meta: [latestEmail.direction || "email", latestEmail.status || "Saved", formatDate(latestEmail.receivedAt || latestEmail.sentAt || latestEmail.createdAt)].join(" · "),
-                      href: `/emails/threads/${latestEmail.threadId || latestEmail.id}`,
-                    }] : []}
-                    empty="No email history yet."
-                  />
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Right: Contact + Academic Context */}
-            <div className="space-y-5">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Contact</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-sm">
-                  <InfoRow icon={Mail} label="Email" value={professor.email || "Missing"} />
-                  <InfoRow icon={Phone} label="Phone" value={professor.phone || "Missing"} />
-                  <InfoRow icon={MapPin} label="Office" value={professor.officeLocation || "Missing"} />
-                  <InfoRow icon={CalendarClock} label="Last Checked" value={formatDate(professor.lastCheckedAt)} />
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Links</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2 text-sm">
-                  {profileLinks.length ? (
-                    profileLinks.map((link) => (
-                      <a
-                        key={`${link.linkType}-${link.url}`}
-                        href={link.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center justify-between gap-3 rounded-md border border-border bg-slate-950/30 p-2 text-accent-blue hover:border-sky-400/50"
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm">{link.label || link.linkType.replace(/_/g, " ")}</span>
-                          <span className="block truncate text-[10px] uppercase tracking-wider text-text-secondary">{link.category || "link"}</span>
-                        </span>
-                        <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                      </a>
-                    ))
-                  ) : (
-                    <EmptyPanel message="No links saved." />
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Academic Context</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-sm">
-                  <div className="flex justify-between gap-4 border-b border-border pb-2">
-                    <span className="text-text-secondary">Title</span>
-                    <span className="text-text-primary">{professor.title || "—"}</span>
-                  </div>
-                  <div className="flex justify-between gap-4 border-b border-border pb-2">
-                    <span className="text-text-secondary">Department</span>
-                    <span className="text-text-primary">{professor.departmentName || "—"}</span>
-                  </div>
-                  <div className="flex justify-between gap-4 border-b border-border pb-2">
-                    <span className="text-text-secondary">University</span>
-                    {professor.universityId ? (
-                      <Link to={`/universities/${professor.universityId}`} className="text-accent-blue hover:underline">
-                        {professor.universityName} →
-                      </Link>
-                    ) : (
-                      <span className="text-text-primary">{professor.universityName || "—"}</span>
-                    )}
-                  </div>
-
-                  {/* Applications mini */}
-                  {detail.folders.length > 0 ? (
-                    <div className="pt-1">
-                      <div className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-slate-500">Applications</div>
-                      <div className="flex flex-wrap gap-2">
-                        {detail.folders.map((folder) => (
-                          <Link
-                            key={folder.id}
-                            to={`/applications/${folder.id}`}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-slate-800/60 px-2 py-1 text-xs text-text-secondary transition hover:border-sky-400/50 hover:text-sky-300"
-                          >
-                            <FolderKanban className="h-3 w-3" />
-                            {folder.title || folder.programmeName || folder.programName || folder.universityName}
-                            {outreachByFolder.get(folder.id)?.outreachStage ? <span className="text-slate-400">· {outreachByFolder.get(folder.id)?.outreachStage}</span> : null}
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        </TabsContent>
-
-        {/* ── Publications Tab (spec §11.6) ── */}
-        <TabsContent value="Publications">
-          <Card>
-            <CardHeader className="flex-row items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-accent-cyan" />
-                Publications ({detail.papers.length})
-              </CardTitle>
-              <Button variant="secondary" size="sm" onClick={() => setPaperOpen(true)}>
-                <Plus className="h-4 w-4" />
-                Add Paper
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {detail.papers.length ? (
-                detail.papers.map((paper) => <PaperCard key={paper.id} paper={paper} />)
-              ) : (
-                <EmptyPanel message="No publications linked to this professor yet." />
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* ── Emails Tab (spec §11.7) ── */}
-        <TabsContent value="Emails">
-          <Card>
-            <CardHeader className="flex-row items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-accent-cyan" />
-                Email Conversations ({detail.emails.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {detail.emails.length ? (
-                conversations.map((conversation) => <EmailConversationCard key={conversation.id} conversation={conversation} professorName={professor.fullName} />)
-              ) : (
-                <EmptyPanel message="No emails synced for this professor yet. Run Mail Sync to import conversations." />
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* ── Applications Tab ── */}
-        <TabsContent value="Applications">
-          <Card>
-            <CardHeader className="flex-row items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
-                <FolderKanban className="h-4 w-4 text-accent-blue" />
-                Applications ({detail.folders.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {detail.folders.length ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Application</TableHead>
-                      <TableHead>Contact stage</TableHead>
-                      <TableHead>Reply outcome</TableHead>
-                      <TableHead>Follow-up</TableHead>
-                      <TableHead>Next Action</TableHead>
-                      <TableHead>Related</TableHead>
-                      <TableHead>Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {detail.folders.map((folder) => {
-                      const outreach = outreachByFolder.get(folder.id);
-                      const relatedEmails = detail.emails.filter((email) => email.folderId === folder.id || (outreach?.emailThreadId && email.threadId === outreach.emailThreadId));
-                      const relatedDocs = detail.documents.filter((doc) => doc.folderId === folder.id);
-                      const latestRelatedEmail = [...relatedEmails].sort((first, second) => (second.receivedAt || second.sentAt || second.createdAt).localeCompare(first.receivedAt || first.sentAt || first.createdAt))[0];
-                      return (
-                        <TableRow key={folder.id}>
-                          <TableCell className="min-w-[220px]">
-                            <Link to={`/applications/${folder.id}`} className="font-medium text-text-primary hover:text-accent-blue">
-                              {folder.title || folder.programmeName || folder.programName || folder.universityName}
-                            </Link>
-                            <div className="mt-1 flex flex-wrap gap-1.5">
-                              <StatusBadge value={folder.status} />
-                              <Badge tone={folder.priority === "High" ? "orange" : "blue"}>{folder.priority}</Badge>
-                            </div>
-                            <div className="mt-1 text-xs text-text-secondary">{folder.universityName} · {formatDate(folder.deadline)}</div>
-                          </TableCell>
-                          <TableCell>
-                            <Select value={outreach?.outreachStage || "Not contacted"} onChange={(event) => void updateProgrammeStage(folder.id, event.target.value)}>
-                              {contactStageOptions.map((option) => <option key={option} value={option}>{option}</option>)}
-                            </Select>
-                          </TableCell>
-                          <TableCell>
-                            <Select value={outreach?.latestOutcome || "Neutral / needs reply"} onChange={(event) => void updateProgrammeOutcome(folder.id, event.target.value)}>
-                              {replyOutcomeOptions.map((option) => <option key={option} value={option}>{option}</option>)}
-                            </Select>
-                            {outreach?.rejectionReason ? <div className="mt-1 text-[10px] text-red-300">{outreach.rejectionReason}</div> : null}
-                          </TableCell>
-                          <TableCell className="text-xs text-text-secondary">
-                            <div>First: {formatDate(outreach?.firstEmailSentAt || "")}</div>
-                            <div>Next: {formatDate(outreach?.nextFollowUpDueAt || outreach?.followUp1DueAt || outreach?.followUp2DueAt || "")}</div>
-                          </TableCell>
-                          <TableCell className="max-w-[220px] truncate text-xs text-text-secondary">{folder.nextAction || "Review next action"}</TableCell>
-                          <TableCell>
-                            <div className="flex flex-wrap gap-2 text-xs">
-                              {latestRelatedEmail ? <Link to={`/emails/threads/${latestRelatedEmail.threadId || latestRelatedEmail.id}`} className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-sky-200 hover:border-sky-300">Email</Link> : <span className="rounded-full border border-border bg-slate-950/40 px-2 py-0.5 text-text-secondary">No email</span>}
-                              <span className="rounded-full border border-border bg-slate-950/40 px-2 py-0.5 text-text-secondary">{relatedDocs.length} doc{relatedDocs.length === 1 ? "" : "s"}</span>
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex flex-wrap gap-1">
-                              <Button variant="ghost" size="sm" onClick={() => void markProgrammeReply(folder.id)}>Reply</Button>
-                              <Button variant="ghost" size="sm" onClick={() => void markProgrammePositive(folder.id)}>Positive</Button>
-                              <Button variant="ghost" size="sm" onClick={() => void markProgrammeRejected(folder.id)}>Rejected</Button>
-                            </div>
-                          </TableCell>
+              <TabsContent value="Documents Sent">
+                <PanelShell title={`Documents (${detail.documents.length})`} icon={FileText}>
+                  {detail.documents.length ? (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Document</TableHead>
+                          <TableHead>Type</TableHead>
+                          <TableHead>Version</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Last Sent</TableHead>
                         </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              ) : (
-                <EmptyPanel message="No applications linked to this professor." />
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
+                      </TableHeader>
+                      <TableBody>
+                        {detail.documents.map((doc) => (
+                          <TableRow key={doc.id}>
+                            <TableCell className="font-medium text-text-primary">{doc.baseTitle}</TableCell>
+                            <TableCell><Badge tone="purple">{doc.documentType}</Badge></TableCell>
+                            <TableCell className="font-mono text-xs">{doc.versionName}</TableCell>
+                            <TableCell className="text-xs text-text-secondary">{doc.status}</TableCell>
+                            <TableCell className="font-mono text-xs">{doc.lastSentAt ? formatDate(doc.lastSentAt) : "Not sent"}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  ) : (
+                    <EmptyState icon={FileText} title="No documents linked" body="When CV, SOP, proposals, or PDFs are sent to this professor, they appear here." />
+                  )}
+                </PanelShell>
+              </TabsContent>
 
-        {/* ── Documents Sent Tab (spec §11.8) ── */}
-        <TabsContent value="Documents Sent">
-          <Card>
-            <CardHeader className="flex-row items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
-                <FileText className="h-4 w-4 text-accent-purple" />
-                Documents ({detail.documents.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {detail.documents.length ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Document</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Version</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Last Sent</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {detail.documents.map((doc) => (
-                      <TableRow key={doc.id}>
-                        <TableCell className="font-medium text-text-primary">{doc.baseTitle}</TableCell>
-                        <TableCell><Badge tone="purple">{doc.documentType}</Badge></TableCell>
-                        <TableCell className="font-mono text-xs">{doc.versionName}</TableCell>
-                        <TableCell className="text-xs text-text-secondary">{doc.status}</TableCell>
-                        <TableCell className="font-mono text-xs">{doc.lastSentAt ? formatDate(doc.lastSentAt) : "Not sent"}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : (
-                <EmptyPanel message="No documents linked to this professor yet." />
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
+              <TabsContent value="Timeline">
+                <PanelShell title="Timeline" icon={CalendarClock}>
+                  {detail.timeline.length ? (
+                    <div className="relative ml-3 space-y-7 border-l border-slate-700 pl-7">
+                      {detail.timeline.map((event, index) => (
+                        <div key={event.id} className="relative">
+                          <div className={`absolute -left-[35px] top-1 h-3 w-3 rounded-full ${index < 2 ? "bg-cyan-300" : "bg-violet-300"}`} />
+                          <div className="font-semibold text-white">{event.title}</div>
+                          <div className="mt-1 text-sm text-slate-400">{event.description}</div>
+                          <div className="mt-1 font-mono text-xs text-slate-500">{formatDate(event.occurredAt)}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState icon={CalendarClock} title="No timeline events" body="Profile edits, emails, and linked applications will appear here." />
+                  )}
+                </PanelShell>
+              </TabsContent>
+            </div>
 
-        {/* ── Timeline Tab (spec §11.9) ── */}
-        <TabsContent value="Timeline">
-          <Card>
-            <CardHeader>
-              <CardTitle>Timeline</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {detail.timeline.length ? (
-                <div className="relative space-y-0 border-l-2 border-border pl-6">
-                  {detail.timeline.map((event) => (
-                    <TimelineItem key={event.id} event={event} />
-                  ))}
-                </div>
-              ) : (
-                <EmptyPanel message="No timeline events recorded yet." />
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+            <RightSidebar detail={detail} />
+          </div>
+        </Tabs>
+      </div>
 
       <Dialog
         open={paperOpen}
@@ -631,60 +447,272 @@ export function ProfessorDetailPage() {
           </>
         }
       >
-        <div className="grid gap-3 md:grid-cols-2">
-          <label className="md:col-span-2">
-            <span className="mb-1 block text-xs font-medium text-text-secondary">Title</span>
-            <Input value={paperForm.title ?? ""} onChange={(event) => setPaperForm((current) => ({ ...current, title: event.target.value }))} />
-          </label>
-          <label>
-            <span className="mb-1 block text-xs font-medium text-text-secondary">Authors</span>
-            <Input value={paperForm.authors ?? ""} onChange={(event) => setPaperForm((current) => ({ ...current, authors: event.target.value }))} />
-          </label>
-          <label>
-            <span className="mb-1 block text-xs font-medium text-text-secondary">Year</span>
-            <Input type="number" value={String(paperForm.year ?? 0)} onChange={(event) => setPaperForm((current) => ({ ...current, year: Number(event.target.value) }))} />
-          </label>
-          <label>
-            <span className="mb-1 block text-xs font-medium text-text-secondary">Journal / Venue</span>
-            <Input value={paperForm.journal ?? ""} onChange={(event) => setPaperForm((current) => ({ ...current, journal: event.target.value }))} />
-          </label>
-          <label>
-            <span className="mb-1 block text-xs font-medium text-text-secondary">DOI</span>
-            <Input value={paperForm.doi ?? ""} onChange={(event) => setPaperForm((current) => ({ ...current, doi: event.target.value }))} />
-            <PublicationDoiAutofill value={paperForm} onChange={setPaperForm} className="mt-1 flex items-center gap-2 text-xs text-text-secondary" />
-          </label>
-          <label>
-            <span className="mb-1 block text-xs font-medium text-text-secondary">URL</span>
-            <Input value={paperForm.url ?? ""} onChange={(event) => setPaperForm((current) => ({ ...current, url: event.target.value }))} />
-          </label>
-          <label>
-            <span className="mb-1 block text-xs font-medium text-text-secondary">Read Status</span>
-            <Select value={paperForm.readStatus ?? "To read"} onChange={(event) => setPaperForm((current) => ({ ...current, readStatus: event.target.value }))}>
-              {["To read", "Reading", "Read", "Reviewed", "Skimmed"].map((option) => <option key={option} value={option}>{option}</option>)}
-            </Select>
-          </label>
-          <label>
-            <span className="mb-1 block text-xs font-medium text-text-secondary">Relevance Score</span>
-            <Input type="number" value={String(paperForm.relevanceScore ?? 0)} onChange={(event) => setPaperForm((current) => ({ ...current, relevanceScore: Number(event.target.value) }))} />
-          </label>
-          <label className="flex items-center gap-2 pt-6 text-sm text-text-secondary">
-            <input
-              type="checkbox"
-              checked={Boolean(paperForm.useInEmail)}
-              onChange={(event) => setPaperForm((current) => ({ ...current, useInEmail: event.target.checked }))}
-            />
-            Use in email
-          </label>
-          <label className="md:col-span-2">
-            <span className="mb-1 block text-xs font-medium text-text-secondary">Abstract</span>
-            <Textarea value={paperForm.abstract ?? ""} onChange={(event) => setPaperForm((current) => ({ ...current, abstract: event.target.value }))} />
-          </label>
-          <label className="md:col-span-2">
-            <span className="mb-1 block text-xs font-medium text-text-secondary">Notes</span>
-            <Textarea value={paperForm.userNotes ?? ""} onChange={(event) => setPaperForm((current) => ({ ...current, userNotes: event.target.value }))} />
-          </label>
-        </div>
+        <PaperBasicsForm form={paperForm} setForm={setPaperForm} professors={[professor]} />
       </Dialog>
     </div>
   );
+}
+
+function MetricCard({ icon: Icon, label, value, tone = "cyan", note }: { icon: React.ComponentType<{ className?: string }>; label: string; value: React.ReactNode; tone?: "cyan" | "purple" | "amber"; note?: string }) {
+  const color = tone === "purple" ? "text-violet-300 bg-violet-400/10 border-violet-400/20" : tone === "amber" ? "text-amber-300 bg-amber-400/10 border-amber-400/20" : "text-cyan-300 bg-cyan-400/10 border-cyan-400/20";
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/45 p-4">
+      <div className={`mb-4 inline-flex h-10 w-10 items-center justify-center rounded-2xl border ${color}`}><Icon className="h-5 w-5" /></div>
+      <div className="text-3xl font-semibold text-white">{value}</div>
+      <div className="mt-1 text-sm text-slate-400">{label}</div>
+      {note ? <div className="mt-3 text-xs text-slate-500">{note}</div> : null}
+    </div>
+  );
+}
+
+function ApplicationRoadmap({ folder, outreach, paperCount, documentCount }: { folder?: ApplicationFolder; outreach?: OpportunityProfessor; paperCount: number; documentCount: number }) {
+  return (
+    <section className="rounded-[2rem] border border-slate-800 bg-slate-900/45 p-5 shadow-xl shadow-black/25">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div>
+          <div className="text-sm font-semibold text-white">Application roadmap</div>
+          <div className="mt-1 text-xs text-slate-500">ApplicationFolder + OpportunityProfessor data</div>
+        </div>
+        <Badge tone={toneForStatus(folder?.status)}>{folder?.status || "No linked application"}</Badge>
+      </div>
+      <div className="grid gap-3 lg:grid-cols-4">
+        <RoadmapStep title="1. Contact" value={outreach?.outreachStage || "Not contacted"} tone="purple" active />
+        <RoadmapStep title="2. Outcome" value={outreach?.latestOutcome || "Not recorded"} tone="amber" active />
+        <RoadmapStep title="3. Evidence" value={`${paperCount} paper · ${documentCount} docs`} />
+        <RoadmapStep title="4. Next action" value={folder?.nextAction || "Review"} tone="cyan" />
+      </div>
+    </section>
+  );
+}
+
+function RoadmapStep({ title, value, active, tone = "slate" }: { title: string; value: string; active?: boolean; tone?: "purple" | "amber" | "cyan" | "slate" }) {
+  const color = tone === "purple" ? "border-violet-400/30 bg-violet-400/10 text-violet-100" : tone === "amber" ? "border-amber-400/30 bg-amber-400/10 text-amber-100" : tone === "cyan" ? "border-cyan-400/30 bg-cyan-400/10 text-cyan-100" : "border-slate-700 bg-slate-950/45 text-slate-300";
+  return (
+    <div className={`rounded-2xl border p-4 ${color}`}>
+      <div className="text-xs uppercase tracking-wide opacity-60">{title}</div>
+      <div className="mt-2 line-clamp-2 font-semibold">{value}</div>
+      {active ? <div className="mt-3 h-1 rounded-full bg-current opacity-60" /> : null}
+    </div>
+  );
+}
+
+function ResearchNotebook({ professor }: { professor: ProfessorDetail["professor"] }) {
+  return (
+    <section className="overflow-hidden rounded-[2rem] border border-amber-400/15 bg-[#0b141e] shadow-xl shadow-black/25">
+      <div className="h-[2px] bg-gradient-to-r from-amber-400 via-amber-300/50 to-transparent" />
+      <div className="p-6">
+        <div className="mb-5 flex items-center gap-4">
+          <div className="h-px flex-1 bg-amber-400/20" />
+          <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.24em] text-amber-300/55">Supervisor Research Notebook</div>
+          <div className="h-px flex-1 bg-amber-400/20" />
+        </div>
+        <DossierSection roman="I" label="Biography">{professor.biography || "No biography saved."}</DossierSection>
+        <DossierSection roman="II" label="Research interests">
+          <div className="flex flex-wrap gap-2">
+            {splitInterests(professor.researchInterests).length ? splitInterests(professor.researchInterests).map((interest) => (
+              <span key={interest} className="rounded-md border border-amber-400/25 bg-amber-400/10 px-2 py-1 font-mono text-[11px] text-amber-300">{interest}</span>
+            )) : <span>Not recorded.</span>}
+          </div>
+        </DossierSection>
+        <DossierSection roman="III" label="Why this professor matters">Connect this professor to linked applications, papers, reply status, funding possibility, and supervision fit.</DossierSection>
+        <DossierSection roman="IV" label="Private notes">{professor.personalNotes || "No private notes saved."}</DossierSection>
+      </div>
+    </section>
+  );
+}
+
+function DossierSection({ roman, label, children }: { roman: string; label: string; children: React.ReactNode }) {
+  return (
+    <section className="border-b border-white/[0.055] py-4 last:border-b-0">
+      <header className="mb-2 flex items-baseline gap-3">
+        <span className="min-w-6 font-serif text-[11px] text-amber-300/50">{roman}</span>
+        <h3 className="m-0 text-[10px] font-bold uppercase tracking-[0.18em] text-white/35">{label}</h3>
+      </header>
+      <div className="border-l-2 border-transparent pl-7 transition-colors hover:border-amber-400/35">
+        <div className="text-[14px] leading-[1.9] text-slate-200">{children}</div>
+      </div>
+    </section>
+  );
+}
+
+function ScoreCard({ detail }: { detail: ProfessorDetail }) {
+  const p = detail.professor;
+  const rows = [
+    ["Research match", p.researchInterests ? "Recorded" : "Missing", p.researchInterests ? 45 : 0],
+    ["Outreach status", detail.opportunityOutreach[0]?.outreachStage || "Missing", detail.opportunityOutreach[0]?.outreachStage ? 70 : 0],
+    ["Funding clarity", p.fundingStatus || "Unknown", p.fundingStatus?.toLowerCase().includes("unknown") ? 15 : 60],
+    ["Supervision clarity", p.supervisionStatus || "Unknown", p.supervisionStatus?.toLowerCase().includes("unknown") ? 15 : 60],
+  ] as const;
+  return (
+    <section className="rounded-[2rem] border border-amber-400/15 bg-[#0b141e] p-5 shadow-xl shadow-black/25">
+      <div className="mb-4 flex items-center justify-between">
+        <div>
+          <div className="text-sm font-semibold text-white">Supervisor fit scorecard</div>
+          <div className="mt-1 text-xs text-slate-500">Calculated from existing profile + outreach fields</div>
+        </div>
+        <Star className="h-5 w-5 text-amber-300/60" />
+      </div>
+      <div className="flex justify-center py-2">
+        <div className="flex h-36 w-36 items-center justify-center rounded-full border border-amber-400/20 bg-amber-400/[0.045] shadow-inner">
+          <div className="text-center">
+            <div className="text-4xl font-semibold text-amber-200">{p.fitScore}%</div>
+            <div className="mt-1 text-xs uppercase tracking-widest text-amber-300/50">fit</div>
+          </div>
+        </div>
+      </div>
+      <div className="mt-4 space-y-3">
+        {rows.map(([label, value, width]) => (
+          <div key={label}>
+            <div className="mb-1 flex justify-between gap-4 text-xs">
+              <span className="text-slate-400">{label}</span>
+              <span className="truncate text-slate-300">{value}</span>
+            </div>
+            <div className="h-2 rounded-full bg-slate-800"><div className="h-2 rounded-full bg-gradient-to-r from-amber-400 to-cyan-300" style={{ width: `${width}%` }} /></div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function EvidenceStream({ detail, latestEmail }: { detail: ProfessorDetail; latestEmail?: EmailRecord }) {
+  return (
+    <section className="rounded-[2rem] border border-slate-800 bg-slate-900/45 p-5 shadow-xl shadow-black/25">
+      <div className="mb-5 flex items-center justify-between">
+        <div>
+          <div className="text-sm font-semibold text-white">Evidence stream</div>
+          <div className="mt-1 text-xs text-slate-500">Papers, emails, documents, and timeline in one feed</div>
+        </div>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <EvidenceCard icon={BookOpen} title="Recent publication" subtitle={detail.papers[0]?.title || "No paper"} meta={detail.papers[0] ? `${detail.papers[0].journal || "No journal"} · ${detail.papers[0].year || "No year"}` : "Add paper"} tone="cyan" />
+        <EvidenceCard icon={Mail} title="Latest email" subtitle={latestEmail?.subject || "No email"} meta={latestEmail ? `${latestEmail.direction || "email"} · ${formatDate(latestEmail.receivedAt || latestEmail.sentAt || latestEmail.createdAt)}` : "No email history"} tone="purple" />
+        <EvidenceCard icon={FileText} title="Documents sent" subtitle={detail.documents.length ? `${detail.documents.length} documents linked` : "No documents linked yet"} meta="Prepare CV / SOP before next contact" tone="amber" />
+        <EvidenceCard icon={CalendarClock} title="Timeline" subtitle={detail.timeline[0]?.title || "No timeline"} meta={formatDate(detail.timeline[0]?.occurredAt)} tone="cyan" />
+      </div>
+    </section>
+  );
+}
+
+function EvidenceCard({ icon: Icon, title, subtitle, meta, tone }: { icon: React.ComponentType<{ className?: string }>; title: string; subtitle: string; meta: string; tone: "cyan" | "purple" | "amber" }) {
+  const color = tone === "purple" ? "text-violet-300 bg-violet-400/10 border-violet-400/20" : tone === "amber" ? "text-amber-300 bg-amber-400/10 border-amber-400/20" : "text-cyan-300 bg-cyan-400/10 border-cyan-400/20";
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-950/45 p-4">
+      <div className="flex gap-3">
+        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border ${color}`}><Icon className="h-5 w-5" /></div>
+        <div className="min-w-0">
+          <div className="font-semibold text-white">{title}</div>
+          <div className="mt-1 line-clamp-2 text-sm text-slate-300">{subtitle}</div>
+          <div className="mt-2 text-xs text-slate-500">{meta}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ConversationCard({ conversation, professorName }: { conversation: EmailConversation; professorName: string }) {
+  const latest = conversation.latest;
+  const first = conversation.messages[0];
+  const isInbound = latest.direction === "inbound";
+  const senderLabel = latest.senderEmail || (isInbound ? professorName : "You");
+  const recipientLabel = latest.recipientEmails || (isInbound ? "You" : professorName);
+  return (
+    <Link to={`/emails/threads/${conversation.id}`} className={`block rounded-2xl border p-5 transition hover:border-violet-300/60 ${conversation.unreadCount ? "border-cyan-400/40 bg-cyan-400/[0.055]" : "border-violet-400/30 bg-violet-400/[0.045]"}`}>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="font-semibold text-white">{conversation.subject}</div>
+          <div className="mt-1 text-sm text-slate-400">{senderLabel}{" -> "}{recipientLabel}</div>
+        </div>
+        <Badge tone={conversation.unreadCount ? "cyan" : "purple"}>{conversation.messages.length} messages</Badge>
+      </div>
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        {[first, latest].filter(Boolean).slice(0, 2).map((email) => (
+          <div key={email.id} className="rounded-xl border border-slate-800 bg-slate-950/55 p-3">
+            <div className="text-xs font-semibold text-slate-300">{email.direction === "inbound" ? "Received" : "Sent"} <span className="ml-2 font-mono text-slate-500">{formatDate(email.receivedAt || email.sentAt || email.createdAt)}</span></div>
+            <div className="mt-2 line-clamp-3 text-sm leading-6 text-slate-300">{email.body || email.snippet || "No body saved."}</div>
+          </div>
+        ))}
+      </div>
+    </Link>
+  );
+}
+
+function RightSidebar({ detail }: { detail: ProfessorDetail }) {
+  const p = detail.professor;
+  return (
+    <aside className="hidden 2xl:block">
+      <div className="sticky top-20 space-y-4">
+        <SideCard title="Contact">
+          <Info icon={Mail} label="Email" value={p.email || "Missing"} />
+          <Info icon={Phone} label="Phone" value={p.phone || "Missing"} />
+          <Info icon={MapPin} label="Office" value={p.officeLocation || "Missing"} />
+          <Info icon={CalendarClock} label="Last checked" value={formatDate(p.lastCheckedAt)} />
+        </SideCard>
+        <SideCard title="Academic context">
+          <Info icon={GraduationCap} label="Title" value={p.title || "Missing"} />
+          <Info icon={Brain} label="Department" value={p.departmentName || "-"} />
+          <Info icon={GraduationCap} label="University" value={p.universityName || "Missing"} cyan />
+          <Info icon={BriefcaseBusiness} label="Application" value={detail.folders[0]?.title || "None"} />
+        </SideCard>
+        <section className="rounded-2xl border border-violet-400/15 bg-violet-400/[0.04] p-4 shadow-xl shadow-black/25">
+          <h3 className="text-sm font-semibold text-white">Outreach health</h3>
+          <div className="mt-4 rounded-2xl border border-violet-400/20 bg-violet-400/[0.06] p-3">
+            <div className="text-sm font-semibold text-violet-100">{detail.opportunityOutreach[0]?.outreachStage || "No outreach"}</div>
+            <div className="mt-1 text-xs leading-5 text-slate-400">Use this page to decide the next reply or application action.</div>
+          </div>
+        </section>
+      </div>
+    </aside>
+  );
+}
+
+function SideCard({ title, children }: { title: string; children: React.ReactNode }) {
+  return <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 shadow-xl shadow-black/25"><h3 className="text-sm font-semibold text-white">{title}</h3><div className="mt-4 space-y-3">{children}</div></section>;
+}
+
+function Info({ icon: Icon, label, value, cyan }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string; cyan?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-3 last:border-b-0 last:pb-0">
+      <span className="inline-flex items-center gap-2 text-sm text-slate-400"><Icon className="h-4 w-4" /> {label}</span>
+      <span className={`text-right text-sm ${cyan ? "text-cyan-300" : "text-slate-100"}`}>{value}</span>
+    </div>
+  );
+}
+
+function PanelShell({ title, icon: Icon, action, children }: { title: string; icon: React.ComponentType<{ className?: string }>; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="rounded-[2rem] border border-slate-800 bg-slate-900/45 p-5 shadow-xl shadow-black/25">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-lg font-semibold text-white"><Icon className="h-5 w-5 text-cyan-300" /> {title}</div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function EmptyState({ icon: Icon, title, body }: { icon: React.ComponentType<{ className?: string }>; title: string; body: string }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-950/35 p-8 text-center">
+      <Icon className="mx-auto h-8 w-8 text-slate-600" />
+      <div className="mt-3 font-semibold text-slate-200">{title}</div>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">{body}</p>
+    </div>
+  );
+}
+
+function toneForStatus(value = ""): BadgeProps["tone"] {
+  const v = value.toLowerCase();
+  if (v.includes("positive") || v.includes("asked") || v.includes("meeting")) return "green";
+  if (v.includes("reject") || v.includes("negative") || v.includes("no response")) return "red";
+  if (v.includes("reply") || v.includes("funding")) return "purple";
+  if (v.includes("unknown") || v.includes("not contacted")) return "cyan";
+  if (v.includes("wait") || v.includes("deadline") || v.includes("next")) return "orange";
+  return "gray";
+}
+
+function splitInterests(value: string) {
+  return value
+    ? value.split(/[,;·]/).map((item) => item.trim()).filter(Boolean)
+    : [];
 }

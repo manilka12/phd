@@ -61,7 +61,7 @@ export function JsonImportModal({ open, onOpenChange, entityType, requiredFields
       setMissing([]);
       setError(err instanceof Error ? err.message : "Invalid JSON");
     }
-  }, [raw, requiredFields]);
+  }, [entityType, raw, requiredFields]);
 
   const canSave = parsed !== null && missing.length === 0 && error === "";
 

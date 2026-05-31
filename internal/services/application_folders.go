@@ -3,6 +3,7 @@ package services
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 
 	"phd-command-center/internal/models"
@@ -85,7 +86,16 @@ INSERT INTO application_folders(
   has_scholarship, scholarship_name, scholarship_funding_type, scholarship_amount, scholarship_coverage, scholarship_eligibility,
   scholarship_application_url, scholarship_required_documents, scholarship_deadline, legacy_title, source_program_id, source_scholarship_id,
   created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+) VALUES (
+  ?, ?, ?, ?, ?, ?, ?, ?, ?,
+  ?, ?, ?, ?,
+  ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?, ?,
+  ?, ?, ?, ?,
+  ?, ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?, ?,
+  ?, ?
+)
 `, id, title, title, nullable(input.DisplayTitleOverride), countryID, universityID, nullable(input.DepartmentID), nullable(programID), nullable(input.LabID),
 		nullable(professorID), nullable(input.ScholarshipID), nullable(input.ResearchTopic), nullable(input.ApplicationStyle),
 		valueOr(input.FundingStatus, "Unknown"), nullable(input.OfficialURL), priority, input.FitScore, status, nullable(input.Deadline), nullable(nextAction), nullable(nextGenerated), nullable(nextManual), nextSource, nullable(input.Notes),
@@ -355,13 +365,34 @@ func (s *Store) GetApplicationFolder(id string) (models.ApplicationFolderDetail,
 		return models.ApplicationFolderDetail{}, err
 	}
 
-	professors, _ := s.listProfessorsForFolder(id)
-	documents, _ := s.listDocumentsForFolder(id)
-	publications, _ := s.listPublicationsForFolder(id)
-	emails, _ := s.listEmailsForFolder(id)
-	tasks, _ := s.listTasksForFolder(id)
-	timeline, _ := s.listTimelineForFolder(id)
-	outreach, _ := s.listOpportunityProfessorsForFolder(id)
+	professors, err := s.listProfessorsForFolder(id)
+	if err != nil {
+		return models.ApplicationFolderDetail{}, fmt.Errorf("list folder professors: %w", err)
+	}
+	documents, err := s.listDocumentsForFolder(id)
+	if err != nil {
+		return models.ApplicationFolderDetail{}, fmt.Errorf("list folder documents: %w", err)
+	}
+	publications, err := s.listPublicationsForFolder(id)
+	if err != nil {
+		return models.ApplicationFolderDetail{}, fmt.Errorf("list folder publications: %w", err)
+	}
+	emails, err := s.listEmailsForFolder(id)
+	if err != nil {
+		return models.ApplicationFolderDetail{}, fmt.Errorf("list folder emails: %w", err)
+	}
+	tasks, err := s.listTasksForFolder(id)
+	if err != nil {
+		return models.ApplicationFolderDetail{}, fmt.Errorf("list folder tasks: %w", err)
+	}
+	timeline, err := s.listTimelineForFolder(id)
+	if err != nil {
+		return models.ApplicationFolderDetail{}, fmt.Errorf("list folder timeline: %w", err)
+	}
+	outreach, err := s.listOpportunityProfessorsForFolder(id)
+	if err != nil {
+		return models.ApplicationFolderDetail{}, fmt.Errorf("list folder professor outreach: %w", err)
+	}
 	sourceCount := count(s.database.Conn, "SELECT COUNT(*) FROM source_records WHERE entity_id = ?", id)
 	nextAction := s.computeNextAction(folder, professors, emails, publications, tasks, outreach)
 	if folder.NextActionSource != "manual" {
@@ -540,7 +571,13 @@ func (s *Store) DeleteApplicationFolder(id string) error {
 	if id == "" {
 		return errors.New("folder id is required")
 	}
-	for _, stmt := range []string{
+	return s.withTx(func(tx *sql.Tx) error {
+		return s.deleteApplicationFolderTx(tx, id)
+	})
+}
+
+func (s *Store) deleteApplicationFolderTx(exec dbExecutor, id string) error {
+	if err := execDeleteStatements(exec, id, []string{
 		"DELETE FROM email_attachments WHERE email_id IN (SELECT id FROM emails WHERE folder_id = ?)",
 		"DELETE FROM emails WHERE folder_id = ?",
 		"DELETE FROM email_threads WHERE folder_id = ?",
@@ -554,18 +591,10 @@ func (s *Store) DeleteApplicationFolder(id string) error {
 		"UPDATE document_versions SET folder_id = NULL WHERE folder_id = ?",
 		"UPDATE professor_publications SET folder_id = NULL WHERE folder_id = ?",
 		"DELETE FROM timeline_events WHERE folder_id = ? OR (entity_type IN ('application', 'application_folder') AND entity_id = ?)",
-	} {
-		if strings.Count(stmt, "?") == 2 {
-			if _, err := s.database.Conn.Exec(stmt, id, id); err != nil {
-				return err
-			}
-			continue
-		}
-		if _, err := s.database.Conn.Exec(stmt, id); err != nil {
-			return err
-		}
+	}); err != nil {
+		return err
 	}
-	_, err := s.database.Conn.Exec("DELETE FROM application_folders WHERE id = ?", id)
+	_, err := exec.Exec("DELETE FROM application_folders WHERE id = ?", id)
 	return err
 }
 

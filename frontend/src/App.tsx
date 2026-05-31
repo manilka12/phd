@@ -23,49 +23,50 @@ import { ProfessorsPage } from "@/pages/ProfessorsPage";
 import { SearchPage } from "@/pages/SearchPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { TasksPage } from "@/pages/TasksPage";
+import { routePaths } from "@/lib/navigation";
 
 export default function App() {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/search" element={<SearchPage />} />
-        <Route path="/applications" element={<ApplicationFoldersPage />} />
-        <Route path="/applications/:id" element={<ApplicationFolderDetailPage />} />
-        <Route path="/folders" element={<Navigate to="/applications" replace />} />
-        <Route path="/folders/:id" element={<ApplicationFolderDetailRedirect />} />
-        <Route path="/universities" element={<UniversitiesPage />} />
-        <Route path="/universities/:id" element={<UniversityDetailPage />} />
-        <Route path="/professors" element={<ProfessorsPage />} />
-        <Route path="/professors/:id" element={<ProfessorDetailPage />} />
-        <Route path="/programs" element={<EntityRecordsPage kind="programs" title="Programs" />} />
-        <Route path="/programs/:id" element={<ProgramDetailPage />} />
-        <Route path="/labs" element={<EntityRecordsPage kind="labs" title="Labs" />} />
-        <Route path="/labs/:id" element={<LabDetailPage />} />
-        <Route path="/papers" element={<EntityRecordsPage kind="papers" title="Papers" />} />
-        <Route path="/papers/:id" element={<PaperDetailPage />} />
-        <Route path="/documents" element={<DocumentsPage />} />
-        <Route path="/documents/cv" element={<CVPage />} />
-        <Route path="/documents/sop" element={<SOPPage />} />
-        <Route path="/documents/proposals" element={<ProposalPage />} />
-        <Route path="/documents/:id" element={<DocumentDetailPage />} />
-        <Route path="/emails" element={<EmailsPage />} />
-        <Route path="/emails/threads/:id" element={<EmailThreadPage />} />
-        <Route path="/mail-sync" element={<MailSyncPage />} />
-        <Route path="/scholarships" element={<EntityRecordsPage kind="scholarships" title="Scholarships" />} />
-        <Route path="/scholarships/:id" element={<ScholarshipDetailPage />} />
-        <Route path="/tasks" element={<TasksPage />} />
-        <Route path="/import" element={<ImportPage />} />
-        <Route path="/prompt-library" element={<PromptLibraryPage />} />
-        <Route path="/file-vault" element={<FileVaultPage />} />
-        <Route path="/backup-restore" element={<BackupRestorePage />} />
-        <Route path="/settings" element={<SettingsPage />} />
+        <Route index element={<Navigate to={routePaths.dashboard} replace />} />
+        <Route path={routePaths.dashboard} element={<DashboardPage />} />
+        <Route path={routePaths.search} element={<SearchPage />} />
+        <Route path={routePaths.applications} element={<ApplicationFoldersPage />} />
+        <Route path={`${routePaths.applications}/:id`} element={<ApplicationFolderDetailPage />} />
+        <Route path={routePaths.folders} element={<Navigate to={routePaths.applications} replace />} />
+        <Route path={`${routePaths.folders}/:id`} element={<ApplicationFolderDetailRedirect />} />
+        <Route path={routePaths.universities} element={<UniversitiesPage />} />
+        <Route path={`${routePaths.universities}/:id`} element={<UniversityDetailPage />} />
+        <Route path={routePaths.professors} element={<ProfessorsPage />} />
+        <Route path={`${routePaths.professors}/:id`} element={<ProfessorDetailPage />} />
+        <Route path={routePaths.programs} element={<EntityRecordsPage kind="programs" title="Programs" />} />
+        <Route path={`${routePaths.programs}/:id`} element={<ProgramDetailPage />} />
+        <Route path={routePaths.labs} element={<EntityRecordsPage kind="labs" title="Labs" />} />
+        <Route path={`${routePaths.labs}/:id`} element={<LabDetailPage />} />
+        <Route path={routePaths.papers} element={<EntityRecordsPage kind="papers" title="Papers" />} />
+        <Route path={`${routePaths.papers}/:id`} element={<PaperDetailPage />} />
+        <Route path={routePaths.documents} element={<DocumentsPage />} />
+        <Route path={routePaths.documentCV} element={<CVPage />} />
+        <Route path={routePaths.documentSOP} element={<SOPPage />} />
+        <Route path={routePaths.documentProposals} element={<ProposalPage />} />
+        <Route path={`${routePaths.documents}/:id`} element={<DocumentDetailPage />} />
+        <Route path={routePaths.emails} element={<EmailsPage />} />
+        <Route path={`${routePaths.emailThreads}/:id`} element={<EmailThreadPage />} />
+        <Route path={routePaths.mailSync} element={<MailSyncPage />} />
+        <Route path={routePaths.scholarships} element={<EntityRecordsPage kind="scholarships" title="Scholarships" />} />
+        <Route path={`${routePaths.scholarships}/:id`} element={<ScholarshipDetailPage />} />
+        <Route path={routePaths.tasks} element={<TasksPage />} />
+        <Route path={routePaths.import} element={<ImportPage />} />
+        <Route path={routePaths.promptLibrary} element={<PromptLibraryPage />} />
+        <Route path={routePaths.fileVault} element={<FileVaultPage />} />
+        <Route path={routePaths.backupRestore} element={<BackupRestorePage />} />
+        <Route path={routePaths.settings} element={<SettingsPage />} />
       </Route>
     </Routes>
   );
 }
 
 function ApplicationFolderDetailRedirect() {
-  return <Navigate to={window.location.pathname.replace(/^\/folders/, "/applications")} replace />;
+  return <Navigate to={window.location.pathname.replace(/^\/folders/, routePaths.applications)} replace />;
 }

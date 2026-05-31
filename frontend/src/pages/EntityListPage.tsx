@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { BookOpen, Building2, Edit3, FileJson, FlaskConical, GraduationCap, Plus, Search, Sparkles, Trash2, WalletCards } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,9 +11,10 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Field, SelectField } from "@/components/shared/FormFields";
 import { JsonImportModal } from "@/components/shared/JsonImportModal";
 import { JsonSmartFill } from "@/components/shared/JsonSmartFill";
-import { PublicationDoiAutofill } from "@/components/shared/PublicationDoiAutofill";
+import { PaperBasicsForm } from "@/components/shared/PaperBasicsForm";
+import { ImageField } from "@/pages/university-detail/UniversityDetailSections";
 import { api } from "@/lib/api";
-import { applicationStyleOptions, priorityOptions } from "@/lib/options";
+import { applicationStyleOptions } from "@/lib/options";
 import { formatDate } from "@/lib/utils";
 import type { Lab, LabInput, Professor, Program, ProgramInput, PromptTemplate, Publication, PublicationInput, Scholarship, ScholarshipInput, University, UniversityInput } from "@/lib/types";
 
@@ -42,13 +43,8 @@ const universityJsonExample = {
   logoImagePath: "",
   coverImagePath: "",
   officialUrl: "",
-  graduateResearchUrl: "",
-  scholarshipUrl: "",
-  applicationPortalUrl: "",
-  applicationStyle: "Unknown",
-  priority: "Medium",
   status: "active",
-  notes: "",
+  notes: "Admissions emails, useful university-wide contact links, notable departments, and source notes.",
   sources: [],
 };
 
@@ -89,7 +85,7 @@ export function UniversitiesPage() {
   }, [refresh]);
 
   const filtered = universities.filter((university) =>
-    [university.name, university.countryName, university.city, university.applicationStyle]
+    [university.name, university.countryName, university.city, university.officialUrl, university.notes]
       .join(" ")
       .toLowerCase()
       .includes(query.toLowerCase()),
@@ -131,6 +127,13 @@ export function UniversitiesPage() {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  async function pickImage(field: "logoImagePath" | "coverImagePath") {
+    const selected = await api.selectImageFile();
+    if (selected?.path) {
+      updateField(field, selected.path);
+    }
+  }
+
   const applyJson = React.useCallback((payload: Partial<UniversityInput>) => {
     setForm((current) => ({ ...current, ...payload }));
   }, []);
@@ -169,9 +172,8 @@ export function UniversitiesPage() {
                   <TableHead>Name</TableHead>
                   <TableHead>Country</TableHead>
                   <TableHead>City</TableHead>
-                  <TableHead>Style</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Graduate Research</TableHead>
+                  <TableHead>Official URL</TableHead>
+                  <TableHead>Status</TableHead>
                   <TableHead>Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -181,13 +183,12 @@ export function UniversitiesPage() {
                     <TableCell><Link to={`/universities/${university.id}`} className="font-medium text-text-primary hover:text-accent-blue">{university.name}</Link></TableCell>
                     <TableCell>{university.countryName || "Unknown"}</TableCell>
                     <TableCell>{university.city || "—"}</TableCell>
-                    <TableCell>{university.applicationStyle || "Unknown"}</TableCell>
-                    <TableCell>{university.priority || "Medium"}</TableCell>
                     <TableCell>
-                      {university.graduateResearchUrl ? (
-                        <a className="text-accent-blue hover:underline" href={university.graduateResearchUrl} target="_blank" rel="noreferrer">Open</a>
+                      {university.officialUrl ? (
+                        <a className="text-accent-blue hover:underline" href={university.officialUrl} target="_blank" rel="noreferrer">Open</a>
                       ) : "Missing"}
                     </TableCell>
+                    <TableCell><StatusBadge value={university.status || "active"} /></TableCell>
                     <TableCell>
                       <div className="flex gap-1">
                         <Button variant="ghost" size="sm" onClick={() => openEdit(university)}>
@@ -228,17 +229,12 @@ export function UniversitiesPage() {
             <Field label="Country" value={form.countryName ?? ""} onChange={(value) => updateField("countryName", value)} />
             <Field label="City" value={form.city ?? ""} onChange={(value) => updateField("city", value)} />
             <Field label="State / Province" value={form.state ?? ""} onChange={(value) => updateField("state", value)} />
-            <Field label="Logo Image Path" value={form.logoImagePath ?? ""} onChange={(value) => updateField("logoImagePath", value)} />
-            <Field label="Cover Image Path" value={form.coverImagePath ?? ""} onChange={(value) => updateField("coverImagePath", value)} />
-            <SelectField label="Application Style" value={form.applicationStyle ?? "Unknown"} options={applicationStyleOptions} onChange={(value) => updateField("applicationStyle", value)} />
-            <SelectField label="Priority" value={form.priority ?? "Medium"} options={priorityOptions} onChange={(value) => updateField("priority", value)} />
+            <ImageField label="Logo / profile image" value={form.logoImagePath ?? ""} onPick={() => void pickImage("logoImagePath")} onChange={(value) => updateField("logoImagePath", value)} />
+            <ImageField label="Cover image" value={form.coverImagePath ?? ""} onPick={() => void pickImage("coverImagePath")} onChange={(value) => updateField("coverImagePath", value)} />
             <Field label="Official URL" value={form.officialUrl ?? ""} onChange={(value) => updateField("officialUrl", value)} />
-            <Field label="Graduate Research URL" value={form.graduateResearchUrl ?? ""} onChange={(value) => updateField("graduateResearchUrl", value)} />
-            <Field label="Scholarship URL" value={form.scholarshipUrl ?? ""} onChange={(value) => updateField("scholarshipUrl", value)} />
-            <Field label="Application Portal URL" value={form.applicationPortalUrl ?? ""} onChange={(value) => updateField("applicationPortalUrl", value)} />
             <label className="md:col-span-2">
-              <span className="mb-1 block text-xs font-medium text-text-secondary">Notes</span>
-              <Textarea value={form.notes ?? ""} onChange={(event) => updateField("notes", event.target.value)} />
+              <span className="mb-1 block text-xs font-medium text-text-secondary">University-wide notes and contacts</span>
+              <Textarea value={form.notes ?? ""} onChange={(event) => updateField("notes", event.target.value)} placeholder="Admissions emails, graduate school contacts, official source notes, domains, and general institution facts." />
             </label>
           </div>
           <JsonSmartFill<UniversityInput>
@@ -246,6 +242,7 @@ export function UniversitiesPage() {
             form={form}
             requiredFields={["name"]}
             example={universityJsonExample}
+            promptHint="For universities, focus on institution identity, official website, logo/cover image URLs if reliably available, public admissions or graduate-school emails, and university-wide contact facts. Do not return programme, scholarship, deadline, or application-portal fields here; those belong to application/program records."
             onApply={applyJson}
           />
         </div>
@@ -429,6 +426,7 @@ function filterRecords(kind: EntityKind, records: unknown[], query: string) {
 }
 
 export function EntityRecordsPage({ kind, title }: { kind: EntityKind; title: string }) {
+  const navigate = useNavigate();
   const [records, setRecords] = React.useState<unknown[]>([]);
   const [universities, setUniversities] = React.useState<University[]>([]);
   const [programs, setPrograms] = React.useState<Program[]>([]);
@@ -547,7 +545,15 @@ export function EntityRecordsPage({ kind, title }: { kind: EntityKind; title: st
   async function saveRecord() {
     const mutations = editableMutations[kind as EditableEntityKind];
     if (!mutations) return;
-    editingId ? await mutations.update(editingId, form) : await mutations.create(form);
+    if (editingId) {
+      await mutations.update(editingId, form);
+    } else {
+      const created = await mutations.create(form);
+      if (kind === "papers") {
+        navigate(`/papers/${(created as { id: string }).id}`);
+        return;
+      }
+    }
     setDialogOpen(false);
     setEditingId(null);
     refresh();
@@ -759,53 +765,7 @@ function renderForm(kind: EntityKind, form: EntityForm, setForm: React.Dispatch<
     </div>;
   }
 
-  const value = form as PublicationInput;
-  const selectedProfessorIds = new Set(value.professorIds ?? (value.professorId ? [value.professorId] : []));
-  const toggleProfessor = (professorId: string, checked: boolean) => {
-    const next = new Set(selectedProfessorIds);
-    if (checked) {
-      next.add(professorId);
-    } else {
-      next.delete(professorId);
-    }
-    update("professorIds", Array.from(next));
-  };
-  return <div className="grid gap-3 md:grid-cols-2">
-    <Field label="Title" value={value.title} onChange={(next) => update("title", next)} />
-    <Field label="Authors" value={value.authors ?? ""} onChange={(next) => update("authors", next)} />
-    <Field label="Year" type="number" value={String(value.year ?? 0)} onChange={(next) => update("year", Number(next))} />
-    <Field label="Journal" value={value.journal ?? ""} onChange={(next) => update("journal", next)} />
-    <label>
-      <span className="mb-1 block text-xs font-medium text-text-secondary">DOI</span>
-      <Input value={value.doi ?? ""} onChange={(event) => update("doi", event.target.value)} placeholder="10.xxxx/xxxxx or https://doi.org/..." />
-      <PublicationDoiAutofill value={value} onChange={(next) => setForm((current) => ({ ...(current as PublicationInput), ...next } as EntityForm))} className="mt-1 flex items-center gap-2 text-xs text-text-secondary" />
-    </label>
-    <Field label="URL" value={value.url ?? ""} onChange={(next) => update("url", next)} />
-    <div className="md:col-span-2 rounded-md border border-border bg-slate-950/30 p-3">
-      <div className="mb-2 text-xs font-medium text-text-secondary">Linked Professors</div>
-      {professors.length ? (
-        <div className="grid gap-2 md:grid-cols-2">
-          {professors.map((professor) => (
-            <label key={professor.id} className="flex min-h-10 items-center gap-2 rounded-md border border-border/70 bg-slate-950/50 px-3 py-2 text-sm text-text-secondary">
-              <input
-                type="checkbox"
-                checked={selectedProfessorIds.has(professor.id)}
-                onChange={(event) => toggleProfessor(professor.id, event.target.checked)}
-              />
-              <span className="min-w-0">
-                <span className="block truncate text-text-primary">{professor.fullName}</span>
-                <span className="block truncate text-xs">{professor.universityName || "No university"}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-      ) : (
-        <div className="rounded-md border border-border bg-slate-950/50 p-3 text-sm text-text-secondary">No professors saved yet.</div>
-      )}
-    </div>
-    <label className="md:col-span-2"><span className="mb-1 block text-xs font-medium text-text-secondary">Abstract</span><Textarea value={value.abstract ?? ""} onChange={(event) => update("abstract", event.target.value)} /></label>
-    <label className="md:col-span-2"><span className="mb-1 block text-xs font-medium text-text-secondary">Notes</span><Textarea value={value.userNotes ?? ""} onChange={(event) => update("userNotes", event.target.value)} /></label>
-  </div>;
+  return <PaperBasicsForm form={form as PublicationInput} setForm={setForm as React.Dispatch<React.SetStateAction<PublicationInput>>} professors={professors} />;
 }
 
 function IconList({ icon: Icon, rows, onEdit, onDelete }: { icon: typeof BookOpen; rows: { id: string; title: string; meta: string; href?: string; record?: unknown }[]; onEdit?: (record: unknown) => void; onDelete?: (id: string) => void }) {

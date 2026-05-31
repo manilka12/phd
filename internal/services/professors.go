@@ -349,24 +349,24 @@ func (s *Store) DeleteProfessor(id string) error {
 	if id == "" {
 		return errors.New("professor id is required")
 	}
-	for _, stmt := range []string{
-		"UPDATE application_folders SET primary_professor_id = NULL WHERE primary_professor_id = ?",
-		"UPDATE labs SET director_professor_id = NULL WHERE director_professor_id = ?",
-		"UPDATE document_versions SET professor_id = NULL WHERE professor_id = ?",
-		"UPDATE emails SET professor_id = NULL WHERE professor_id = ?",
-		"DELETE FROM folder_professors WHERE professor_id = ?",
-		"DELETE FROM professor_publications WHERE professor_id = ?",
-		"DELETE FROM professor_links WHERE professor_id = ?",
-		"DELETE FROM professor_social_links WHERE professor_id = ?",
-		"DELETE FROM source_records WHERE entity_type = 'professor' AND entity_id = ?",
-		"DELETE FROM vault_files WHERE entity_type = 'professor' AND entity_id = ?",
-		"DELETE FROM search_index WHERE entity_type = 'professor' AND entity_id = ?",
-		"DELETE FROM timeline_events WHERE entity_type = 'professor' AND entity_id = ?",
-	} {
-		if _, err := s.database.Conn.Exec(stmt, id); err != nil {
+	return s.withTx(func(tx *sql.Tx) error {
+		if err := execDeleteStatements(tx, id, []string{
+			"UPDATE application_folders SET primary_professor_id = NULL WHERE primary_professor_id = ?",
+			"UPDATE labs SET director_professor_id = NULL WHERE director_professor_id = ?",
+			"UPDATE document_versions SET professor_id = NULL WHERE professor_id = ?",
+			"UPDATE emails SET professor_id = NULL WHERE professor_id = ?",
+			"DELETE FROM folder_professors WHERE professor_id = ?",
+			"DELETE FROM professor_publications WHERE professor_id = ?",
+			"DELETE FROM professor_links WHERE professor_id = ?",
+			"DELETE FROM professor_social_links WHERE professor_id = ?",
+			"DELETE FROM source_records WHERE entity_type = 'professor' AND entity_id = ?",
+			"DELETE FROM vault_files WHERE entity_type = 'professor' AND entity_id = ?",
+			"DELETE FROM search_index WHERE entity_type = 'professor' AND entity_id = ?",
+			"DELETE FROM timeline_events WHERE entity_type = 'professor' AND entity_id = ?",
+		}); err != nil {
 			return err
 		}
-	}
-	_, err := s.database.Conn.Exec("DELETE FROM professors WHERE id = ?", id)
-	return err
+		_, err := tx.Exec("DELETE FROM professors WHERE id = ?", id)
+		return err
+	})
 }

@@ -1,9 +1,11 @@
 import type {
   AppSettings,
+  AppSettingsInput,
   ApplicationFolder,
   ApplicationFolderDetail,
   ApplicationFolderInput,
   BackupResult,
+  BuildPaperAIPromptInput,
   DashboardData,
   DocumentVersion,
   DocumentVersionInput,
@@ -11,6 +13,7 @@ import type {
   AttachmentPackResult,
   BuildAIPromptInput,
   ChatGPTOpenResult,
+  ChromeProfile,
   EmailContextResult,
   EmailInput,
   EmailPreviewInput,
@@ -48,6 +51,8 @@ import type {
   ValidatedEmailDraft,
   VaultHealth,
   SelectedFile,
+  SourceEvidenceInput,
+  ValidatedPaperAIResult,
 } from "../types";
 
 export type WailsApp = {
@@ -79,6 +84,7 @@ export type WailsApp = {
   LinkProfessorToApplication?: (applicationId: string, professorId: string) => Promise<Professor>;
   LinkProfessorToFolder?: (folderId: string, professorId: string) => Promise<Professor>;
   SelectDocumentFile?: () => Promise<SelectedFile>;
+  SelectPaperPDFFile?: () => Promise<SelectedFile>;
   SelectImageFile?: () => Promise<SelectedFile>;
   AddProfessorToApplication?: (applicationId: string, input: ProfessorInput) => Promise<Professor>;
   AddProfessorToFolder?: (folderId: string, input: ProfessorInput) => Promise<Professor>;
@@ -97,6 +103,7 @@ export type WailsApp = {
   DeleteScholarship?: (id: string) => Promise<void>;
   ListDocuments?: () => Promise<DocumentVersion[]>;
   ListPublications?: () => Promise<Publication[]>;
+  GetPublication?: (id: string) => Promise<Publication>;
   ListEmails?: () => Promise<EmailRecord[]>;
   ListTasks?: () => Promise<Task[]>;
   CreateDocumentVersion?: (input: DocumentVersionInput) => Promise<DocumentVersion>;
@@ -104,6 +111,10 @@ export type WailsApp = {
   CreatePublication?: (input: PublicationInput) => Promise<Publication>;
   UpdatePublication?: (id: string, input: PublicationInput) => Promise<Publication>;
   FetchPublicationMetadata?: (identifier: string) => Promise<PublicationInput>;
+  BuildPaperAIPrompt?: (input: BuildPaperAIPromptInput) => Promise<PromptResult>;
+  ValidateAIPaperJSON?: (raw: string) => Promise<ValidatedPaperAIResult>;
+  SavePublicationSourceRecords?: (publicationId: string, sources: SourceEvidenceInput[]) => Promise<void>;
+  CopyPublicationPDFToClipboard?: (publicationId: string) => Promise<AttachmentPackResult>;
   DeletePublication?: (id: string) => Promise<void>;
   CreateEmail?: (input: EmailInput) => Promise<EmailRecord>;
   PrepareEmailContext?: (input: PrepareEmailContextInput) => Promise<EmailContextResult>;
@@ -131,7 +142,8 @@ export type WailsApp = {
   ListPromptTemplates?: () => Promise<PromptTemplate[]>;
   SearchAll?: (query: string) => Promise<SearchResult[]>;
   GetSettings?: () => Promise<AppSettings>;
-  UpdateSettings?: (input: { vaultRoot: string }) => Promise<AppSettings>;
+  UpdateSettings?: (input: AppSettingsInput) => Promise<AppSettings>;
+  ListChromeProfiles?: () => Promise<ChromeProfile[]>;
   VerifyVaultHealth?: () => Promise<VaultHealth>;
   BackupDatabase?: () => Promise<BackupResult>;
   GetMailSyncSettings?: () => Promise<MailSyncSettings>;

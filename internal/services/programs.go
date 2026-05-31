@@ -126,18 +126,18 @@ func (s *Store) DeleteProgram(id string) error {
 	if id == "" {
 		return errors.New("program id is required")
 	}
-	for _, stmt := range []string{
-		"UPDATE application_folders SET program_id = NULL WHERE program_id = ?",
-		"UPDATE scholarships SET program_id = NULL WHERE program_id = ?",
-		"UPDATE document_versions SET program_id = NULL WHERE program_id = ?",
-		"DELETE FROM source_records WHERE entity_type = 'program' AND entity_id = ?",
-		"DELETE FROM search_index WHERE entity_type = 'program' AND entity_id = ?",
-		"DELETE FROM timeline_events WHERE entity_type = 'program' AND entity_id = ?",
-	} {
-		if _, err := s.database.Conn.Exec(stmt, id); err != nil {
+	return s.withTx(func(tx *sql.Tx) error {
+		if err := execDeleteStatements(tx, id, []string{
+			"UPDATE application_folders SET program_id = NULL WHERE program_id = ?",
+			"UPDATE scholarships SET program_id = NULL WHERE program_id = ?",
+			"UPDATE document_versions SET program_id = NULL WHERE program_id = ?",
+			"DELETE FROM source_records WHERE entity_type = 'program' AND entity_id = ?",
+			"DELETE FROM search_index WHERE entity_type = 'program' AND entity_id = ?",
+			"DELETE FROM timeline_events WHERE entity_type = 'program' AND entity_id = ?",
+		}); err != nil {
 			return err
 		}
-	}
-	_, err := s.database.Conn.Exec("DELETE FROM programs WHERE id = ?", id)
-	return err
+		_, err := tx.Exec("DELETE FROM programs WHERE id = ?", id)
+		return err
+	})
 }

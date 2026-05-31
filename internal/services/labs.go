@@ -118,16 +118,16 @@ func (s *Store) DeleteLab(id string) error {
 	if id == "" {
 		return errors.New("lab id is required")
 	}
-	for _, stmt := range []string{
-		"UPDATE application_folders SET lab_id = NULL WHERE lab_id = ?",
-		"DELETE FROM source_records WHERE entity_type = 'lab' AND entity_id = ?",
-		"DELETE FROM search_index WHERE entity_type = 'lab' AND entity_id = ?",
-		"DELETE FROM timeline_events WHERE entity_type = 'lab' AND entity_id = ?",
-	} {
-		if _, err := s.database.Conn.Exec(stmt, id); err != nil {
+	return s.withTx(func(tx *sql.Tx) error {
+		if err := execDeleteStatements(tx, id, []string{
+			"UPDATE application_folders SET lab_id = NULL WHERE lab_id = ?",
+			"DELETE FROM source_records WHERE entity_type = 'lab' AND entity_id = ?",
+			"DELETE FROM search_index WHERE entity_type = 'lab' AND entity_id = ?",
+			"DELETE FROM timeline_events WHERE entity_type = 'lab' AND entity_id = ?",
+		}); err != nil {
 			return err
 		}
-	}
-	_, err := s.database.Conn.Exec("DELETE FROM labs WHERE id = ?", id)
-	return err
+		_, err := tx.Exec("DELETE FROM labs WHERE id = ?", id)
+		return err
+	})
 }

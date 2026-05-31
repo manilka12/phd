@@ -14,6 +14,7 @@ import { PublicationDoiAutofill } from "@/components/shared/PublicationDoiAutofi
 import { FitScoreBadge } from "@/components/shared/StatusBadge";
 import { Field, SelectField } from "@/components/shared/FormFields";
 import { api } from "@/lib/api";
+import { isUnreadInboundEmail } from "@/lib/email";
 import { fundingStatusOptions, supervisionStatusOptions } from "@/lib/options";
 import type { EmailRecord, Professor, ProfessorInput, ProfessorLinkInput, PublicationInput, University } from "@/lib/types";
 
@@ -145,8 +146,7 @@ export function ProfessorsPage() {
     const counts = new Map<string, number>();
     for (const email of emails) {
       if (!email.professorId) continue;
-      const unread = email.direction === "inbound" && ["received", "unread"].includes((email.status || "").toLowerCase());
-      if (unread) {
+      if (isUnreadInboundEmail(email)) {
         counts.set(email.professorId, (counts.get(email.professorId) ?? 0) + 1);
       }
     }

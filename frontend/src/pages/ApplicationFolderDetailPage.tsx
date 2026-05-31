@@ -5,11 +5,8 @@ import {
   Check,
   Circle,
   Edit3,
-  ExternalLink,
   FilePlus2,
   FolderOpen,
-  Upload,
-  Plus,
   Trash2,
   UserPlus,
 } from "lucide-react";
@@ -17,17 +14,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApplicationFolderForm, applicationFolderFormFromFolder, buildApplicationFolderPayload, canSaveApplicationFolder, initialApplicationFolderForm } from "@/components/forms/ApplicationFolderForm";
 import { FitScoreBadge, PriorityBadge, StatusBadge } from "@/components/shared/StatusBadge";
 import { EntityChip } from "@/components/shared/EntityChip";
-import { GhostAddButton } from "@/components/shared/GhostAddButton";
 import { ProfessorAvatarChip } from "@/components/shared/ProfessorAvatarChip";
-import { PublicationDoiAutofill } from "@/components/shared/PublicationDoiAutofill";
-import { Field, SelectField, TextBlock } from "@/components/shared/FormFields";
-import { JsonSmartFill } from "@/components/shared/JsonSmartFill";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 import type {
@@ -60,6 +51,8 @@ export function ApplicationFolderDetailPage() {
   const [taskForm, setTaskForm] = React.useState<TaskInput>({ title: "", priority: "Medium", actionType: "Follow-up", status: "open" });
   const [savedUniversities, setSavedUniversities] = React.useState<University[]>([]);
   const [savedProfessors, setSavedProfessors] = React.useState<Professor[]>([]);
+  const [activeTab, setActiveTab] = React.useState("Overview");
+  const [highlightPaperId, setHighlightPaperId] = React.useState("");
 
   const refresh = React.useCallback(() => {
     if (id) {
@@ -124,7 +117,11 @@ export function ApplicationFolderDetailPage() {
       await api.createDocumentVersion({ ...documentForm, folderId: folder.id, applicationId: folder.id, universityId: folder.universityId, professorId: folder.primaryProfessorId });
     }
     if (action === "paper") {
-      await api.createPublication({ ...paperForm, folderId: folder.id, applicationId: folder.id, professorId: folder.primaryProfessorId, professorIds: paperForm.professorIds?.length ? paperForm.professorIds : [folder.primaryProfessorId].filter(Boolean) });
+      const created = await api.createPublication({ ...paperForm, folderId: folder.id, applicationId: folder.id, professorId: folder.primaryProfessorId, professorIds: paperForm.professorIds?.length ? paperForm.professorIds : [folder.primaryProfessorId].filter(Boolean) });
+      setAction(null);
+      refresh();
+      navigate(`/papers/${created.id}`);
+      return;
     }
     if (action === "task") {
       await api.createTask({ ...taskForm, folderId: folder.id, applicationId: folder.id, professorId: folder.primaryProfessorId });
@@ -164,9 +161,11 @@ export function ApplicationFolderDetailPage() {
   const completionPercent = detail.completenessChecks.length ? Math.round((doneChecks / detail.completenessChecks.length) * 100) : 0;
   const primaryProfessor = detail.professors.find((item) => item.id === folder.primaryProfessorId) ?? detail.professors[0];
   const nextActionText = folder.nextAction || folder.nextActionGenerated || detail.actionRoadmap.find((item) => item.state === "available")?.label || "Review application";
+  const nextWorkflowAction = currentDetail.actionRoadmap.find((item) => item.label === nextActionText) ?? currentDetail.actionRoadmap.find((item) => item.state === "available");
 
   function openWorkflowAction(key: string) {
-    if (["add_programme_name", "add_funding_status", "add_deadline", "add_official_url"].includes(key)) {
+    const workflowAction = currentDetail.actionRoadmap.find((item) => item.key === key);
+    if (["add_programme_name", "add_funding_status", "add_deadline", "add_official_url", "add_research_topic"].includes(key)) {
       openEditFolder();
       return;
     }
@@ -174,8 +173,20 @@ export function ApplicationFolderDetailPage() {
       openAddProfessor();
       return;
     }
-    if (["add_related_papers", "read_summarize_paper"].includes(key)) {
+    if (key === "add_related_papers") {
       openAddPaper();
+      return;
+    }
+    if (key === "read_summarize_paper") {
+      if (workflowAction?.targetId) {
+        setActiveTab("Papers");
+        setHighlightPaperId(workflowAction.targetId);
+        window.setTimeout(() => {
+          document.getElementById(`paper-row-${workflowAction.targetId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 80);
+      } else {
+        openAddPaper();
+      }
       return;
     }
     if (key === "send_first_email" || key === "waiting_reply") {
@@ -203,6 +214,52 @@ export function ApplicationFolderDetailPage() {
     await api.markOpportunityRejected(folder.id, professorId, "Rejected");
     refresh();
   }
+
+  async function markPaperSummarized(paperId: string) {
+    const paper = currentDetail.publications.find((item) => item.id === paperId);
+    if (!paper) {
+      return;
+    }
+    await api.updatePublication(paperId, {
+      title: paper.title,
+      abstract: paper.abstract,
+      year: paper.year,
+      journal: paper.journal,
+      doi: paper.doi,
+      url: paper.url,
+      citationCount: paper.citationCount,
+      authors: paper.authors,
+      keywords: paper.keywords,
+      source: paper.source,
+      pdfFilePath: paper.pdfFilePath,
+      relevanceScore: paper.relevanceScore,
+      readStatus: "Summarized",
+      useInEmail: paper.useInEmail,
+      userNotes: paper.userNotes,
+      mainIdea: paper.mainIdea,
+      whyRelevant: paper.whyRelevant,
+      methodsData: paper.methodsData,
+      emailMention: paper.emailMention,
+      researchGap: paper.researchGap,
+      folderId: folder.id,
+      professorId: folder.primaryProfessorId,
+      professorIds: paper.professors?.map((professor) => professor.id) ?? [],
+    });
+    setHighlightPaperId("");
+    refresh();
+  }
+
+  async function skipCurrentPaperAction() {
+    const nextAction = nextActionAfterPaperSkip(currentDetail);
+    await api.updateApplicationFolder(folder.id, buildApplicationFolderPayload({
+      ...applicationFolderFormFromFolder(folder),
+      nextActionManual: nextAction,
+      nextActionSource: "manual",
+    }));
+    refresh();
+  }
+
+  const canResolvePaperAction = nextWorkflowAction?.key === "read_summarize_paper" && Boolean(nextWorkflowAction.targetId);
 
   return (
     <div className="space-y-5 p-5">
@@ -251,29 +308,36 @@ export function ApplicationFolderDetailPage() {
           </div>
         </div>
         <div className="border-t border-border bg-amber-400/10 px-5 py-3 text-sm text-amber-100">
-          <button type="button" onClick={() => openWorkflowAction(detail.actionRoadmap.find((item) => item.label === nextActionText || item.state === "available")?.key ?? "edit")} className="text-left transition hover:text-amber-50">
-            <span className="font-medium text-amber-200">Next action:</span> {nextActionText}
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button type="button" onClick={() => openWorkflowAction(nextWorkflowAction?.key ?? "edit")} className="text-left transition hover:text-amber-50">
+              <span className="font-medium text-amber-200">Next action:</span> {nextActionText}
+            </button>
+            {canResolvePaperAction ? (
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="secondary" onClick={() => void markPaperSummarized(nextWorkflowAction?.targetId ?? "")}>Mark summarized</Button>
+                <Button size="sm" variant="ghost" onClick={() => void skipCurrentPaperAction()}>Skip for now</Button>
+              </div>
+            ) : null}
+          </div>
         </div>
         <div className="border-t border-border p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
             <div className="text-sm font-medium text-text-primary">Progress: {completionPercent}% · {doneChecks} of {detail.completenessChecks.length} complete</div>
-            <div className="font-mono text-xs text-text-secondary">Workflow readiness</div>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-slate-800">
             <div className="h-full rounded-full bg-sky-400" style={{ width: `${completionPercent}%` }} />
           </div>
           {detail.completenessChecks.length ? (
-            <div className="mt-4">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-semibold uppercase tracking-wide text-text-secondary">Readiness checks</div>
-                <div className="text-xs text-text-secondary">{detail.completenessChecks.length - doneChecks} remaining</div>
+            <div className="mt-3">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-text-secondary">Readiness checks</div>
+                <div className="text-[11px] text-text-secondary">{detail.completenessChecks.length - doneChecks} remaining</div>
               </div>
-              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-1.5 md:grid-cols-3 xl:grid-cols-4">
                 {detail.completenessChecks.map((item) => (
-                  <div key={item.label} className={`flex min-h-10 items-start gap-2 rounded-md border px-3 py-2 text-xs ${item.done ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-100" : "border-border bg-slate-950/30 text-text-secondary"}`}>
-                    {item.done ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" /> : <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />}
-                    <span className="min-w-0 leading-snug">{item.label}</span>
+                  <div key={item.label} className={`flex min-h-7 items-center gap-1.5 rounded border px-2 py-1 text-[11px] ${item.done ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-100" : "border-border bg-slate-950/30 text-text-secondary"}`}>
+                    {item.done ? <Check className="h-3 w-3 shrink-0 text-emerald-300" /> : <Circle className="h-3 w-3 shrink-0 text-slate-500" />}
+                    <span className="min-w-0 truncate leading-tight">{item.label}</span>
                   </div>
                 ))}
               </div>
@@ -283,7 +347,7 @@ export function ApplicationFolderDetailPage() {
         </div>
       </div>
 
-      <Tabs defaultValue="Overview">
+      <Tabs defaultValue="Overview" value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           {tabs.map((tab) => <TabsTrigger key={tab} value={tab}>{tab}</TabsTrigger>)}
         </TabsList>
@@ -312,7 +376,7 @@ export function ApplicationFolderDetailPage() {
 
         <TabsContent value="Professors"><ProfessorsTable detail={detail} onAdd={openAddProfessor} /></TabsContent>
         <TabsContent value="Documents"><DocumentsTable detail={detail} onAdd={openAddDocument} /></TabsContent>
-        <TabsContent value="Papers"><PapersTable detail={detail} onAdd={openAddPaper} /></TabsContent>
+        <TabsContent value="Papers"><PapersTable detail={detail} onAdd={openAddPaper} highlightPaperId={highlightPaperId} onMarkSummarized={(paperId) => void markPaperSummarized(paperId)} /></TabsContent>
         <TabsContent value="Tasks"><TasksPanel detail={detail} onAdd={openAddTask} /></TabsContent>
         <TabsContent value="Timeline"><TimelinePanel detail={detail} /></TabsContent>
         <TabsContent value="Notes">
@@ -345,4 +409,22 @@ export function ApplicationFolderDetailPage() {
       </Dialog>
     </div>
   );
+}
+
+function nextActionAfterPaperSkip(detail: ApplicationFolderDetail) {
+  const folderStatus = (detail.folder.status || "").toLowerCase();
+  const latestOutcome = detail.professorOutreach.map((item) => item.latestOutcome || item.outreachStage).join(" ").toLowerCase();
+  const hasPositiveSignal = folderStatus.includes("positive") || latestOutcome.includes("positive") || latestOutcome.includes("asked for") || latestOutcome.includes("meeting");
+  if (hasPositiveSignal) {
+    return "Prepare requested documents";
+  }
+  const hasInboundReply = detail.emails.some((email) => email.direction === "inbound" && email.receivedAt);
+  if (hasInboundReply) {
+    return "Reply to professor email";
+  }
+  const hasFirstEmail = detail.professorOutreach.some((item) => item.firstEmailSentAt) || detail.emails.some((email) => email.direction === "outbound");
+  if (hasFirstEmail) {
+    return "Waiting for reply";
+  }
+  return "Draft/send first email to professor";
 }

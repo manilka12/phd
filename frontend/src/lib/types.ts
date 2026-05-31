@@ -350,12 +350,15 @@ export type Publication = {
   abstract: string;
   year: number;
   journal: string;
+  conference?: string;
+  publisher?: string;
   doi: string;
   url: string;
   citationCount: number;
   authors: string;
   keywords: string;
   source: string;
+  pdfFilePath: string;
   relevanceScore: number;
   readStatus: string;
   useInEmail: boolean;
@@ -526,6 +529,23 @@ export type VaultHealth = {
 export type AppSettings = {
   vaultRoot: string;
   dbPath: string;
+  preferredChromeProfileDir: string;
+  preferredChromeProfileName: string;
+  preferredChromeProfileEmail: string;
+};
+
+export type AppSettingsInput = {
+  vaultRoot: string;
+  preferredChromeProfileDir?: string;
+  preferredChromeProfileName?: string;
+  preferredChromeProfileEmail?: string;
+};
+
+export type ChromeProfile = {
+  profileDir: string;
+  name: string;
+  email: string;
+  userDataDir: string;
 };
 
 export type BackupResult = {
@@ -666,6 +686,7 @@ export type MailSyncSettings = {
   imapUsername: string;
   imapPasswordSet: boolean;
   syncEnabled: boolean;
+  syncIntervalMinutes: number;
   professorMatchMode: string;
   lastSyncAt: string;
   statusMessage: string;
@@ -681,6 +702,7 @@ export type MailSyncSettingsInput = {
   imapUsername?: string;
   imapPassword?: string;
   syncEnabled?: boolean;
+  syncIntervalMinutes?: number;
   professorMatchMode?: string;
 };
 
@@ -737,6 +759,27 @@ export type PublicationInput = {
   applicationId?: string;
   professorId?: string;
   professorIds?: string[];
+};
+
+export type BuildPaperAIPromptInput = {
+  publicationId: string;
+  folderId?: string;
+  applicationId?: string;
+  extraInstructions?: string;
+};
+
+export type SourceEvidenceInput = {
+  sourceUrl?: string;
+  sourceName?: string;
+  field?: string;
+  quoteOrSummary?: string;
+  confidence?: number;
+  notes?: string;
+};
+
+export type ValidatedPaperAIResult = {
+  paper: PublicationInput;
+  sources: SourceEvidenceInput[];
 };
 
 export type EmailInput = {

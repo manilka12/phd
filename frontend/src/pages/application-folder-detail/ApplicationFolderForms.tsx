@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, SelectField, TextBlock } from "@/components/shared/FormFields";
 import { JsonSmartFill } from "@/components/shared/JsonSmartFill";
-import { PublicationDoiAutofill } from "@/components/shared/PublicationDoiAutofill";
+import { PaperBasicsForm } from "@/components/shared/PaperBasicsForm";
 import { api } from "@/lib/api";
-import { documentStatusOptions, documentTypeOptions, fundingStatusOptions, readStatusOptions, supervisionStatusOptions, taskActionTypeOptions, taskPriorityOptions, taskStatusOptions } from "@/lib/options";
+import { documentStatusOptions, documentTypeOptions, fundingStatusOptions, supervisionStatusOptions, taskActionTypeOptions, taskPriorityOptions, taskStatusOptions } from "@/lib/options";
 import type { DocumentVersionInput, Professor, ProfessorInput, PublicationInput, TaskInput } from "@/lib/types";
 
 const professorJsonExample = {
@@ -24,38 +24,6 @@ const professorJsonExample = {
   fundingStatus: "unknown",
   fitScore: 0,
   personalNotes: "",
-  sources: [],
-};
-
-const documentJsonExample = {
-  documentType: "CV",
-  baseTitle: "",
-  versionName: "v1",
-  filePath: "",
-  fileType: "pdf",
-  topic: "",
-  status: "Draft",
-  notes: "",
-};
-
-const paperJsonExample = {
-  title: "",
-  authors: "",
-  year: 0,
-  journal: "",
-  doi: null,
-  url: "",
-  abstract: "",
-  keywords: "",
-  relevanceScore: 0,
-  readStatus: "To read",
-  useInEmail: false,
-  mainIdea: "",
-  whyRelevant: "",
-  methodsData: "",
-  emailMention: "",
-  researchGap: "",
-  userNotes: "",
   sources: [],
 };
 
@@ -202,75 +170,7 @@ export function DocumentForm({ form, setForm }: { form: DocumentVersionInput; se
 }
 
 export function PaperForm({ form, setForm, professors }: { form: PublicationInput; setForm: React.Dispatch<React.SetStateAction<PublicationInput>>; professors: Professor[] }) {
-  const update = <K extends keyof PublicationInput>(key: K, value: PublicationInput[K]) => setForm((current) => ({ ...current, [key]: value }));
-  const selectedProfessorIds = new Set(form.professorIds ?? (form.professorId ? [form.professorId] : []));
-  const toggleProfessor = (professorId: string, checked: boolean) => {
-    const next = new Set(selectedProfessorIds);
-    if (checked) {
-      next.add(professorId);
-    } else {
-      next.delete(professorId);
-    }
-    update("professorIds", Array.from(next));
-  };
-  return (
-    <div className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
-      <div className="grid gap-3 md:grid-cols-2">
-        <Field label="Title" value={form.title} onChange={(value) => update("title", value)} />
-        <Field label="Authors" value={form.authors ?? ""} onChange={(value) => update("authors", value)} />
-        <Field label="Year" type="number" value={String(form.year ?? 0)} onChange={(value) => update("year", Number(value))} />
-        <Field label="Journal" value={form.journal ?? ""} onChange={(value) => update("journal", value)} />
-        <label>
-          <span className="mb-1 block text-xs font-medium text-text-secondary">DOI</span>
-          <Input value={form.doi ?? ""} onChange={(event) => update("doi", event.target.value)} placeholder="10.xxxx/xxxxx or https://doi.org/..." />
-          <PublicationDoiAutofill value={form} onChange={setForm} className="mt-1 flex items-center gap-2 text-xs text-text-secondary" />
-        </label>
-        <Field label="URL" value={form.url ?? ""} onChange={(value) => update("url", value)} />
-        <Field label="Relevance Score" type="number" value={String(form.relevanceScore ?? 0)} onChange={(value) => update("relevanceScore", Number(value))} />
-        <SelectField
-          label="Read Status"
-          value={form.readStatus ?? "To read"}
-          options={readStatusOptions}
-          onChange={(value) => {
-            update("readStatus", value);
-            if (value === "Use in email") {
-              update("useInEmail", true);
-            }
-          }}
-        />
-        <label className="flex min-h-10 items-center gap-2 rounded-md border border-border/70 bg-slate-950/50 px-3 py-2 text-sm text-text-secondary">
-          <input type="checkbox" checked={Boolean(form.useInEmail)} onChange={(event) => update("useInEmail", event.target.checked)} />
-          Use this paper in the first email
-        </label>
-        <div className="md:col-span-2 rounded-md border border-border bg-slate-950/30 p-3">
-          <div className="mb-2 text-xs font-medium text-text-secondary">Linked Professors</div>
-          <div className="grid gap-2 md:grid-cols-2">
-            {professors.map((professor) => (
-              <label key={professor.id} className="flex min-h-10 items-center gap-2 rounded-md border border-border/70 bg-slate-950/50 px-3 py-2 text-sm text-text-secondary">
-                <input
-                  type="checkbox"
-                  checked={selectedProfessorIds.has(professor.id)}
-                  onChange={(event) => toggleProfessor(professor.id, event.target.checked)}
-                />
-                <span className="min-w-0">
-                  <span className="block truncate text-text-primary">{professor.fullName}</span>
-                  <span className="block truncate text-xs">{professor.universityName || "No university"}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </div>
-        <TextBlock label="Abstract" value={form.abstract ?? ""} onChange={(value) => update("abstract", value)} />
-        <TextBlock label="Main Idea" value={form.mainIdea ?? ""} onChange={(value) => update("mainIdea", value)} />
-        <TextBlock label="Why Relevant" value={form.whyRelevant ?? ""} onChange={(value) => update("whyRelevant", value)} />
-        <TextBlock label="Methods / Data" value={form.methodsData ?? ""} onChange={(value) => update("methodsData", value)} />
-        <TextBlock label="What to Mention in Email" value={form.emailMention ?? ""} onChange={(value) => update("emailMention", value)} />
-        <TextBlock label="Possible Research Gap" value={form.researchGap ?? ""} onChange={(value) => update("researchGap", value)} />
-        <TextBlock label="Notes" value={form.userNotes ?? ""} onChange={(value) => update("userNotes", value)} />
-      </div>
-      <JsonSmartFill<PublicationInput> entityType="Paper" form={form} requiredFields={["title"]} example={paperJsonExample} onApply={(payload) => setForm((current) => ({ ...current, ...payload }))} />
-    </div>
-  );
+  return <PaperBasicsForm form={form} setForm={setForm} professors={professors} />;
 }
 
 export function TaskForm({ form, setForm }: { form: TaskInput; setForm: React.Dispatch<React.SetStateAction<TaskInput>> }) {

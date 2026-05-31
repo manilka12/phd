@@ -85,7 +85,7 @@ func reviewedPaperCount(publications []models.Publication) int {
 	total := 0
 	for _, paper := range publications {
 		status := strings.ToLower(clean(paper.ReadStatus))
-		if paper.UseInEmail || status == "summarized" || status == "reviewed" || status == "read" || status == "use in email" {
+		if status == "summarized" || status == "reviewed" || status == "read" {
 			total++
 		}
 	}
@@ -146,7 +146,7 @@ func (s *Store) computeNextAction(folder models.ApplicationFolder, professors []
 		return "Add professor email"
 	}
 	if clean(folder.ResearchTopic) == "" {
-		return "Add research topic / fit note"
+		return "Add research topic"
 	}
 	if len(publications) == 0 {
 		return "Add related papers by selected professor"
@@ -203,6 +203,9 @@ func (s *Store) buildActionRoadmap(folder models.ApplicationFolder, professors [
 		add("add_professor", "Add professor", "available", "", "application", folder.ID)
 	} else if !hasProfessorEmail(professors) {
 		add("add_professor_email", "Add professor email", "available", "", "professor", professors[0].ID)
+	}
+	if clean(folder.ResearchTopic) == "" {
+		add("add_research_topic", "Add research topic", "available", "", "application", folder.ID)
 	}
 	if len(publications) == 0 {
 		add("add_related_papers", "Add related papers", "available", "", "application", folder.ID)

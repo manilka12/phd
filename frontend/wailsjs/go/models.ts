@@ -3,6 +3,9 @@ export namespace models {
 	export class AppSettings {
 	    vaultRoot: string;
 	    dbPath: string;
+	    preferredChromeProfileDir: string;
+	    preferredChromeProfileName: string;
+	    preferredChromeProfileEmail: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppSettings(source);
@@ -12,10 +15,16 @@ export namespace models {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.vaultRoot = source["vaultRoot"];
 	        this.dbPath = source["dbPath"];
+	        this.preferredChromeProfileDir = source["preferredChromeProfileDir"];
+	        this.preferredChromeProfileName = source["preferredChromeProfileName"];
+	        this.preferredChromeProfileEmail = source["preferredChromeProfileEmail"];
 	    }
 	}
 	export class AppSettingsInput {
 	    vaultRoot: string;
+	    preferredChromeProfileDir: string;
+	    preferredChromeProfileName: string;
+	    preferredChromeProfileEmail: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppSettingsInput(source);
@@ -24,6 +33,9 @@ export namespace models {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.vaultRoot = source["vaultRoot"];
+	        this.preferredChromeProfileDir = source["preferredChromeProfileDir"];
+	        this.preferredChromeProfileName = source["preferredChromeProfileName"];
+	        this.preferredChromeProfileEmail = source["preferredChromeProfileEmail"];
 	    }
 	}
 	export class ApplicationFolder {
@@ -185,7 +197,9 @@ export namespace models {
 	export class OpportunityProfessor {
 	    id: string;
 	    folderId: string;
+	    applicationId: string;
 	    folderTitle: string;
+	    applicationTitle: string;
 	    professorId: string;
 	    professorName: string;
 	    role: string;
@@ -214,7 +228,9 @@ export namespace models {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.folderTitle = source["folderTitle"];
+	        this.applicationTitle = source["applicationTitle"];
 	        this.professorId = source["professorId"];
 	        this.professorName = source["professorName"];
 	        this.role = source["role"];
@@ -241,6 +257,7 @@ export namespace models {
 	    entityType: string;
 	    entityId: string;
 	    folderId: string;
+	    applicationId: string;
 	    eventType: string;
 	    title: string;
 	    description: string;
@@ -257,6 +274,7 @@ export namespace models {
 	        this.entityType = source["entityType"];
 	        this.entityId = source["entityId"];
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.eventType = source["eventType"];
 	        this.title = source["title"];
 	        this.description = source["description"];
@@ -268,6 +286,7 @@ export namespace models {
 	    id: string;
 	    title: string;
 	    folderId: string;
+	    applicationId: string;
 	    professorId: string;
 	    relatedUniversityId: string;
 	    relatedPaperId: string;
@@ -298,6 +317,7 @@ export namespace models {
 	        this.id = source["id"];
 	        this.title = source["title"];
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.professorId = source["professorId"];
 	        this.relatedUniversityId = source["relatedUniversityId"];
 	        this.relatedPaperId = source["relatedPaperId"];
@@ -324,6 +344,7 @@ export namespace models {
 	    id: string;
 	    threadId: string;
 	    folderId: string;
+	    applicationId: string;
 	    professorId: string;
 	    universityId: string;
 	    universityContactId: string;
@@ -359,6 +380,7 @@ export namespace models {
 	        this.id = source["id"];
 	        this.threadId = source["threadId"];
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.professorId = source["professorId"];
 	        this.universityId = source["universityId"];
 	        this.universityContactId = source["universityContactId"];
@@ -498,6 +520,7 @@ export namespace models {
 	    programId: string;
 	    professorId: string;
 	    folderId: string;
+	    applicationId: string;
 	    topic: string;
 	    status: string;
 	    createdAt: string;
@@ -524,6 +547,7 @@ export namespace models {
 	        this.programId = source["programId"];
 	        this.professorId = source["professorId"];
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.topic = source["topic"];
 	        this.status = source["status"];
 	        this.createdAt = source["createdAt"];
@@ -746,6 +770,7 @@ export namespace models {
 	}
 	export class AttachmentPackInput {
 	    folderId: string;
+	    applicationId: string;
 	    professorId: string;
 	    universityId: string;
 	    universityContactId: string;
@@ -759,6 +784,7 @@ export namespace models {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.professorId = source["professorId"];
 	        this.universityId = source["universityId"];
 	        this.universityContactId = source["universityContactId"];
@@ -810,6 +836,7 @@ export namespace models {
 	}
 	export class BuildAIPromptInput {
 	    folderId: string;
+	    applicationId: string;
 	    professorId: string;
 	    universityId: string;
 	    universityContactId: string;
@@ -825,12 +852,31 @@ export namespace models {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.professorId = source["professorId"];
 	        this.universityId = source["universityId"];
 	        this.universityContactId = source["universityContactId"];
 	        this.stage = source["stage"];
 	        this.selectedAiAnalysisAttachmentIds = source["selectedAiAnalysisAttachmentIds"];
 	        this.selectedOutgoingAttachmentIds = source["selectedOutgoingAttachmentIds"];
+	        this.extraInstructions = source["extraInstructions"];
+	    }
+	}
+	export class BuildPaperAIPromptInput {
+	    publicationId: string;
+	    folderId: string;
+	    applicationId: string;
+	    extraInstructions: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BuildPaperAIPromptInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.publicationId = source["publicationId"];
+	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.extraInstructions = source["extraInstructions"];
 	    }
 	}
@@ -855,6 +901,24 @@ export namespace models {
 	    }
 	}
 	
+	export class ChromeProfile {
+	    profileDir: string;
+	    name: string;
+	    email: string;
+	    userDataDir: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ChromeProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.profileDir = source["profileDir"];
+	        this.name = source["name"];
+	        this.email = source["email"];
+	        this.userDataDir = source["userDataDir"];
+	    }
+	}
 	export class VaultHealth {
 	    vaultLocation: string;
 	    lastSync: string;
@@ -1033,6 +1097,7 @@ export namespace models {
 	    programId: string;
 	    professorId: string;
 	    folderId: string;
+	    applicationId: string;
 	    topic: string;
 	    status: string;
 	    notes: string;
@@ -1053,6 +1118,7 @@ export namespace models {
 	        this.programId = source["programId"];
 	        this.professorId = source["professorId"];
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.topic = source["topic"];
 	        this.status = source["status"];
 	        this.notes = source["notes"];
@@ -1329,6 +1395,7 @@ export namespace models {
 	}
 	export class EmailInput {
 	    folderId: string;
+	    applicationId: string;
 	    professorId: string;
 	    universityId: string;
 	    universityContactId: string;
@@ -1352,6 +1419,7 @@ export namespace models {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.professorId = source["professorId"];
 	        this.universityId = source["universityId"];
 	        this.universityContactId = source["universityContactId"];
@@ -1524,6 +1592,7 @@ export namespace models {
 	    imapUsername: string;
 	    imapPasswordSet: boolean;
 	    syncEnabled: boolean;
+	    syncIntervalMinutes: number;
 	    professorMatchMode: string;
 	    lastSyncAt: string;
 	    statusMessage: string;
@@ -1543,6 +1612,7 @@ export namespace models {
 	        this.imapUsername = source["imapUsername"];
 	        this.imapPasswordSet = source["imapPasswordSet"];
 	        this.syncEnabled = source["syncEnabled"];
+	        this.syncIntervalMinutes = source["syncIntervalMinutes"];
 	        this.professorMatchMode = source["professorMatchMode"];
 	        this.lastSyncAt = source["lastSyncAt"];
 	        this.statusMessage = source["statusMessage"];
@@ -1558,6 +1628,7 @@ export namespace models {
 	    imapUsername: string;
 	    imapPassword: string;
 	    syncEnabled: boolean;
+	    syncIntervalMinutes: number;
 	    professorMatchMode: string;
 	
 	    static createFrom(source: any = {}) {
@@ -1575,6 +1646,7 @@ export namespace models {
 	        this.imapUsername = source["imapUsername"];
 	        this.imapPassword = source["imapPassword"];
 	        this.syncEnabled = source["syncEnabled"];
+	        this.syncIntervalMinutes = source["syncIntervalMinutes"];
 	        this.professorMatchMode = source["professorMatchMode"];
 	    }
 	}
@@ -1622,6 +1694,7 @@ export namespace models {
 	
 	export class PrepareEmailContextInput {
 	    folderId: string;
+	    applicationId: string;
 	    professorId: string;
 	    universityId: string;
 	    universityContactId: string;
@@ -1634,6 +1707,7 @@ export namespace models {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.professorId = source["professorId"];
 	        this.universityId = source["universityId"];
 	        this.universityContactId = source["universityContactId"];
@@ -1976,6 +2050,7 @@ export namespace models {
 	
 	export class SaveDraftInput {
 	    folderId: string;
+	    applicationId: string;
 	    professorId: string;
 	    universityId: string;
 	    universityContactId: string;
@@ -1999,6 +2074,7 @@ export namespace models {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.professorId = source["professorId"];
 	        this.universityId = source["universityId"];
 	        this.universityContactId = source["universityContactId"];
@@ -2018,6 +2094,7 @@ export namespace models {
 	}
 	export class SaveGmailDraftInput {
 	    folderId: string;
+	    applicationId: string;
 	    professorId: string;
 	    universityId: string;
 	    universityContactId: string;
@@ -2041,6 +2118,7 @@ export namespace models {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.professorId = source["professorId"];
 	        this.universityId = source["universityId"];
 	        this.universityContactId = source["universityContactId"];
@@ -2143,6 +2221,7 @@ export namespace models {
 	}
 	export class SendEmailInput {
 	    folderId: string;
+	    applicationId: string;
 	    professorId: string;
 	    universityId: string;
 	    universityContactId: string;
@@ -2166,6 +2245,7 @@ export namespace models {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.professorId = source["professorId"];
 	        this.universityId = source["universityId"];
 	        this.universityContactId = source["universityContactId"];
@@ -2197,10 +2277,33 @@ export namespace models {
 	        this.message = source["message"];
 	    }
 	}
+	export class SourceEvidenceInput {
+	    sourceUrl: string;
+	    sourceName: string;
+	    field: string;
+	    quoteOrSummary: string;
+	    confidence: number;
+	    notes: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SourceEvidenceInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sourceUrl = source["sourceUrl"];
+	        this.sourceName = source["sourceName"];
+	        this.field = source["field"];
+	        this.quoteOrSummary = source["quoteOrSummary"];
+	        this.confidence = source["confidence"];
+	        this.notes = source["notes"];
+	    }
+	}
 	
 	export class TaskInput {
 	    title: string;
 	    folderId: string;
+	    applicationId: string;
 	    professorId: string;
 	    relatedUniversityId: string;
 	    relatedPaperId: string;
@@ -2226,6 +2329,7 @@ export namespace models {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.title = source["title"];
 	        this.folderId = source["folderId"];
+	        this.applicationId = source["applicationId"];
 	        this.professorId = source["professorId"];
 	        this.relatedUniversityId = source["relatedUniversityId"];
 	        this.relatedPaperId = source["relatedPaperId"];
@@ -2336,6 +2440,38 @@ export namespace models {
 	        this.missingInfo = source["missingInfo"];
 	        this.confidenceNotes = source["confidenceNotes"];
 	    }
+	}
+	export class ValidatedPaperAIResult {
+	    paper: PublicationInput;
+	    sources: SourceEvidenceInput[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ValidatedPaperAIResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.paper = this.convertValues(source["paper"], PublicationInput);
+	        this.sources = this.convertValues(source["sources"], SourceEvidenceInput);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	
 

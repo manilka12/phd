@@ -177,14 +177,14 @@ func (s *Store) DeleteTask(id string) error {
 	if id == "" {
 		return errors.New("task id is required")
 	}
-	for _, stmt := range []string{
-		"DELETE FROM search_index WHERE entity_type = 'task' AND entity_id = ?",
-		"DELETE FROM timeline_events WHERE entity_type = 'task' AND entity_id = ?",
-	} {
-		if _, err := s.database.Conn.Exec(stmt, id); err != nil {
+	return s.withTx(func(tx *sql.Tx) error {
+		if err := execDeleteStatements(tx, id, []string{
+			"DELETE FROM search_index WHERE entity_type = 'task' AND entity_id = ?",
+			"DELETE FROM timeline_events WHERE entity_type = 'task' AND entity_id = ?",
+		}); err != nil {
 			return err
 		}
-	}
-	_, err := s.database.Conn.Exec("DELETE FROM tasks WHERE id = ?", id)
-	return err
+		_, err := tx.Exec("DELETE FROM tasks WHERE id = ?", id)
+		return err
+	})
 }

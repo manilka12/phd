@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Mail } from "lucide-react";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { ProfessorHoverCard } from "@/components/shared/ProfessorHoverCard";
 import { FitScoreBadge, StatusBadge } from "@/components/shared/StatusBadge";
 import { cn } from "@/lib/utils";
@@ -40,19 +41,28 @@ function imageSrc(path?: string) {
 
 export function ProfessorAvatarChip({ professor, size = "md", showName, showStatus, showEmail, unreadCount = 0, className }: Props) {
   const [hoverOpen, setHoverOpen] = React.useState(false);
+  const [hoverPosition, setHoverPosition] = React.useState({ left: 0, top: 0 });
   const [imageFailed, setImageFailed] = React.useState(false);
   const hoverTimer = React.useRef<number | null>(null);
+  const wrapperRef = React.useRef<HTMLSpanElement | null>(null);
   const photo = imageSrc(professor?.profilePhotoPath || professor?.profilePhotoUrl);
+  const photoKey = `${photo}-${professor?.updatedAt ?? ""}`;
 
   React.useEffect(() => {
     setImageFailed(false);
-  }, [photo]);
+  }, [photoKey]);
 
   function openHover() {
     if (hoverTimer.current) {
       window.clearTimeout(hoverTimer.current);
     }
-    hoverTimer.current = window.setTimeout(() => setHoverOpen(true), 400);
+    hoverTimer.current = window.setTimeout(() => {
+      const rect = wrapperRef.current?.getBoundingClientRect();
+      if (rect) {
+        setHoverPosition({ left: Math.min(rect.left, window.innerWidth - 340), top: rect.bottom + 8 });
+      }
+      setHoverOpen(true);
+    }, 400);
   }
 
   function closeHover() {
@@ -64,7 +74,7 @@ export function ProfessorAvatarChip({ professor, size = "md", showName, showStat
 
   const avatar = (
     <span className={cn("relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-purple-400/30 bg-gradient-to-br from-purple-500/40 to-sky-500/40 font-semibold text-white", sizeClasses[size])}>
-      {photo && !imageFailed ? <img src={photo} alt="" className="h-full w-full object-cover" onError={() => setImageFailed(true)} /> : initials(professor?.fullName)}
+      {photo && !imageFailed ? <img key={photoKey} src={photo} alt="" className="h-full w-full object-cover" onError={() => setImageFailed(true)} /> : initials(professor?.fullName)}
       {unreadCount > 0 ? <span className="absolute -right-0.5 -top-0.5 rounded-full border border-slate-950 bg-sky-400 px-1 text-[9px] font-mono text-slate-950">{unreadCount}</span> : null}
     </span>
   );
@@ -86,12 +96,18 @@ export function ProfessorAvatarChip({ professor, size = "md", showName, showStat
   const linked = professor?.id ? <Link to={`/professors/${professor.id}`} className="max-w-full hover:opacity-90">{content}</Link> : content;
 
   return (
-    <span className="relative inline-flex max-w-full" onMouseEnter={openHover} onMouseLeave={closeHover} onFocus={openHover} onBlur={closeHover}>
+    <span ref={wrapperRef} className="relative inline-flex max-w-full" onMouseEnter={openHover} onMouseLeave={closeHover} onFocus={openHover} onBlur={closeHover}>
       {linked}
-      {hoverOpen ? (
-        <span className="absolute left-0 top-full z-50 mt-2">
+      {hoverOpen ? createPortal(
+        <span
+          className="fixed z-[70]"
+          style={{ left: hoverPosition.left, top: hoverPosition.top }}
+          onMouseEnter={openHover}
+          onMouseLeave={closeHover}
+        >
           <ProfessorHoverCard professor={professor} unreadCount={unreadCount} />
-        </span>
+        </span>,
+        document.body,
       ) : null}
     </span>
   );

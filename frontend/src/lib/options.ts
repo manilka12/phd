@@ -139,4 +139,4 @@ export const taskActionTypeOptions = [
   "Portal submission",
 ] as const;
 
-export const readStatusOptions = ["To read", "Reading", "Summarized", "Use in email", "Not relevant"] as const;
+export const readStatusOptions = ["To read", "Reading", "Summarized", "Read", "Reviewed", "Not relevant"] as const;

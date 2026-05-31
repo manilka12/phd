@@ -18,7 +18,8 @@ const initialSettings: MailSyncSettingsInput = {
   imapPort: 993,
   imapUsername: "",
   imapPassword: "",
-  syncEnabled: false,
+  syncEnabled: true,
+  syncIntervalMinutes: 15,
   professorMatchMode: "known_contacts",
 };
 
@@ -33,6 +34,7 @@ function formFromSettings(settings: MailSyncSettings): MailSyncSettingsInput {
     imapUsername: settings.imapUsername,
     imapPassword: "",
     syncEnabled: settings.syncEnabled,
+    syncIntervalMinutes: settings.syncIntervalMinutes || 15,
     professorMatchMode: settings.professorMatchMode || "known_contacts",
   };
 }
@@ -120,6 +122,7 @@ export function MailSyncPage() {
               <input type="checkbox" checked={Boolean(form.syncEnabled)} onChange={(event) => update("syncEnabled", event.target.checked)} />
               Enable scheduled mail polling when the desktop app is running
             </label>
+            <Field label="Check / pull interval (minutes)" type="number" value={String(form.syncIntervalMinutes ?? 15)} onChange={(value) => update("syncIntervalMinutes", Math.max(1, Math.min(1440, Number(value) || 15)))} />
 
             {form.provider === "gmail_api" ? (
               <div className="grid gap-3 md:grid-cols-2">

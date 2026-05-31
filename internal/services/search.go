@@ -1,17 +1,25 @@
 package services
 
 import (
+	"log"
 	"strings"
 
 	"phd-command-center/internal/models"
 )
 
-func (s *Store) upsertSearch(entityType string, entityID string, title string, body string) {
-	_, _ = s.database.Conn.Exec("DELETE FROM search_index WHERE entity_type = ? AND entity_id = ?", entityType, entityID)
-	_, _ = s.database.Conn.Exec(`
+func (s *Store) upsertSearch(entityType string, entityID string, title string, body string) error {
+	if _, err := s.database.Conn.Exec("DELETE FROM search_index WHERE entity_type = ? AND entity_id = ?", entityType, entityID); err != nil {
+		log.Printf("search index delete failed for %s/%s: %v", entityType, entityID, err)
+		return err
+	}
+	if _, err := s.database.Conn.Exec(`
 INSERT INTO search_index(entity_type, entity_id, title, body)
 VALUES (?, ?, ?, ?)
-`, entityType, entityID, title, body)
+`, entityType, entityID, title, body); err != nil {
+		log.Printf("search index insert failed for %s/%s: %v", entityType, entityID, err)
+		return err
+	}
+	return nil
 }
 
 func (s *Store) SearchAll(query string) ([]models.SearchResult, error) {

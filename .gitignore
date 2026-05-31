@@ -2,6 +2,7 @@ node_modules/
 build/
 *.exe
 *.log
+*.tsbuildinfo
 .env
 temp_sync/
 dist/

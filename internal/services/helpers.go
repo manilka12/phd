@@ -129,16 +129,26 @@ func valueOr(value string, fallback string) string {
 	return clean(value)
 }
 
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+type dbExecutor interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
+
 func count(conn *sql.DB, query string, args ...any) int {
+	return countQuery(conn, query, args...)
+}
+
+func countQuery(exec dbExecutor, query string, args ...any) int {
 	var total int
-	if err := conn.QueryRow(query, args...).Scan(&total); err != nil {
+	if err := exec.QueryRow(query, args...).Scan(&total); err != nil {
 		return 0
 	}
 	return total
-}
-
-type rowScanner interface {
-	Scan(dest ...any) error
 }
 
 func scanTimeline(rows *sql.Rows) ([]models.TimelineEvent, error) {

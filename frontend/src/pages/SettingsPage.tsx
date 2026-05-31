@@ -1,14 +1,17 @@
 import * as React from "react";
-import { DatabaseBackup, FolderCheck, Save } from "lucide-react";
+import { Chrome, DatabaseBackup, FolderCheck, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { api } from "@/lib/api";
-import type { AppSettings, BackupResult, VaultHealth } from "@/lib/types";
+import type { AppSettings, BackupResult, ChromeProfile, VaultHealth } from "@/lib/types";
 
 export function SettingsPage() {
   const [settings, setSettings] = React.useState<AppSettings | null>(null);
   const [vaultRoot, setVaultRoot] = React.useState("");
+  const [profiles, setProfiles] = React.useState<ChromeProfile[]>([]);
+  const [selectedProfileDir, setSelectedProfileDir] = React.useState("");
   const [health, setHealth] = React.useState<VaultHealth | null>(null);
   const [backup, setBackup] = React.useState<BackupResult | null>(null);
 
@@ -16,13 +19,22 @@ export function SettingsPage() {
     void api.getSettings().then((next) => {
       setSettings(next);
       setVaultRoot(next.vaultRoot);
+      setSelectedProfileDir(next.preferredChromeProfileDir);
     });
     void api.verifyVaultHealth().then(setHealth);
+    void api.listChromeProfiles().then(setProfiles);
   }, []);
 
   async function saveSettings() {
-    const next = await api.updateSettings({ vaultRoot });
+    const selectedProfile = profiles.find((profile) => profile.profileDir === selectedProfileDir);
+    const next = await api.updateSettings({
+      vaultRoot,
+      preferredChromeProfileDir: selectedProfile?.profileDir ?? "",
+      preferredChromeProfileName: selectedProfile?.name ?? "",
+      preferredChromeProfileEmail: selectedProfile?.email ?? "",
+    });
     setSettings(next);
+    setSelectedProfileDir(next.preferredChromeProfileDir);
     const nextHealth = await api.verifyVaultHealth();
     setHealth(nextHealth);
   }
@@ -50,6 +62,21 @@ export function SettingsPage() {
               <span className="mb-1 block text-xs font-medium text-text-secondary">Vault Root</span>
               <Input value={vaultRoot} onChange={(event) => setVaultRoot(event.target.value)} />
             </label>
+            <label>
+              <span className="mb-1 block text-xs font-medium text-text-secondary">Preferred Chrome Profile for ChatGPT</span>
+              <Select value={selectedProfileDir} onChange={(event) => setSelectedProfileDir(event.target.value)}>
+                <option value="">Use default browser / ask on first ChatGPT open</option>
+                {profiles.map((profile) => (
+                  <option key={profile.profileDir} value={profile.profileDir}>
+                    {profile.name || profile.profileDir}{profile.email ? ` - ${profile.email}` : ""}
+                  </option>
+                ))}
+              </Select>
+              <div className="mt-1 flex items-center gap-1 text-xs text-text-secondary">
+                <Chrome className="h-3.5 w-3.5" />
+                {profiles.length ? "The selected profile is saved for email and paper ChatGPT prompts." : "No Chrome profiles were detected on this machine."}
+              </div>
+            </label>
             <div className="flex gap-2">
               <Button onClick={() => void saveSettings()}>
                 <Save className="h-4 w-4" />
@@ -73,6 +100,7 @@ export function SettingsPage() {
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <Health label="Vault" value={health?.folderMirror ?? "Unknown"} />
+            <Health label="ChatGPT Chrome Profile" value={settings?.preferredChromeProfileName || settings?.preferredChromeProfileDir || "Not selected"} />
             <Health label="Database Backup" value={health?.databaseBackup ?? "Unknown"} />
             <Health label="Unsynced Changes" value={health?.unsyncedCount ?? 0} />
             <Health label="Broken Links" value={health?.brokenLinks ?? 0} />

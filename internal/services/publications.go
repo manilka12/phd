@@ -2,8 +2,10 @@ package services
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -216,6 +218,13 @@ func cleanBibTeXValue(value string) string {
 	}
 	value = strings.ReplaceAll(value, "\n", " ")
 	value = regexp.MustCompile(`\s+`).ReplaceAllString(value, " ")
+	return cleanPublicationText(value)
+}
+
+func cleanPublicationText(value string) string {
+	value = html.UnescapeString(strings.TrimSpace(value))
+	value = regexp.MustCompile(`(?is)<[^>]+>`).ReplaceAllString(value, "")
+	value = regexp.MustCompile(`\s+`).ReplaceAllString(value, " ")
 	return strings.TrimSpace(value)
 }
 
@@ -281,11 +290,336 @@ func (s *Store) GetPublicationRow(id string) (models.Publication, error) {
 	return publications[0], nil
 }
 
+func (s *Store) BuildPaperAIPrompt(input models.BuildPaperAIPromptInput) (models.PromptResult, error) {
+	publicationID := clean(input.PublicationID)
+	if publicationID == "" {
+		return models.PromptResult{}, errors.New("paper id is required")
+	}
+	paper, err := s.GetPublicationRow(publicationID)
+	if err != nil {
+		return models.PromptResult{}, err
+	}
+	folderID := valueOr(input.FolderID, input.ApplicationID)
+	if folderID == "" {
+		folderID = s.firstFolderForPublication(publicationID)
+	}
+
+	contextLines := []string{}
+	if folderID != "" {
+		if folder, err := s.GetApplicationFolderRow(folderID); err == nil {
+			contextLines = append(contextLines,
+				"- country: "+valueOr(folder.CountryName, "unknown"),
+				"- university: "+valueOr(folder.UniversityName, "unknown"),
+				"- programme: "+valueOr(folder.ProgrammeName, valueOr(folder.ProgramName, folder.Title)),
+				"- degreeLevel: "+valueOr(folder.ProgrammeDegreeLevel, "unknown"),
+				"- researchTopic: "+valueOr(folder.ResearchTopic, "unknown"),
+				"- applicationStyle: "+valueOr(folder.ApplicationStyle, "unknown"),
+				"- fundingStatus: "+valueOr(folder.FundingStatus, "unknown"),
+				"- scholarship: "+valueOr(folder.ScholarshipName, "none recorded"),
+				"- scholarshipFundingType: "+valueOr(folder.ScholarshipFundingType, "unknown"),
+				"- deadline: "+valueOr(folder.Deadline, "unknown"),
+			)
+		}
+	}
+	if len(contextLines) == 0 {
+		contextLines = append(contextLines, "- No linked application/programme context was found.")
+	}
+
+	professorLines := []string{}
+	for _, professor := range paper.Professors {
+		professorLines = append(professorLines, "- "+professor.FullName+" ("+valueOr(professor.UniversityName, "unknown university")+")")
+	}
+	if len(professorLines) == 0 {
+		professorLines = append(professorLines, "- No linked professor recorded.")
+	}
+
+	pdfInstruction := "- No PDF is recorded. Use only the metadata below unless the user pastes the paper separately."
+	if clean(paper.PDFFilePath) != "" {
+		pdfInstruction = "- A PDF is recorded for this paper. If the user pastes/uploads it in ChatGPT, use the PDF as the primary source."
+	}
+
+	prompt := strings.TrimSpace(fmt.Sprintf(`You are helping me fill structured Paper data for my private PhD application command center.
+
+Purpose:
+I am reading/analyzing this paper because I am applying for a PhD scholarship/programme and need to understand whether the paper is useful for supervisor fit, research direction, and outreach email preparation.
+
+Known paper metadata:
+- title: %s
+- authors: %s
+- year: %d
+- journal: %s
+- doi: %s
+- url: %s
+- keywords: %s
+- currentReadStatus: %s
+- currentRelevanceScore: %d
+
+Application/programme context:
+%s
+
+Linked professor context:
+%s
+
+PDF context:
+%s
+
+Additional user instructions:
+%s
+
+Rules:
+- Return strictly valid JSON only.
+- Do not include markdown.
+- Do not include explanations.
+- Do not include comments.
+- Do not invent missing data.
+- Use null when information is unknown.
+- Keep the exact JSON keys shown in the schema.
+- Use official or clearly reliable source URLs where URL fields are requested.
+- Fill "whyRelevant" based on the PhD programme/scholarship context above, not only on the paper abstract.
+
+Return one JSON object matching this schema/example:
+{
+  "title": "",
+  "authors": "",
+  "year": 0,
+  "journal": "",
+  "doi": null,
+  "url": "",
+  "abstract": "",
+  "keywords": "",
+  "relevanceScore": 0,
+  "readStatus": "To read",
+  "mainIdea": "",
+  "whyRelevant": "",
+  "methodsData": "",
+  "researchGap": "",
+  "userNotes": "",
+  "sources": []
+}`, cleanPublicationText(paper.Title), paper.Authors, paper.Year, cleanPublicationText(paper.Journal), paper.DOI, paper.URL, paper.Keywords, valueOr(paper.ReadStatus, "To read"), paper.RelevanceScore, strings.Join(contextLines, "\n"), strings.Join(professorLines, "\n"), pdfInstruction, valueOr(input.ExtraInstructions, "(none)")))
+
+	encodedLength := len(url.QueryEscape(prompt))
+	return models.PromptResult{
+		Prompt:            prompt,
+		EncodedLength:     encodedLength,
+		HasAttachments:    clean(paper.PDFFilePath) != "",
+		AttachmentSummary: valueOr(paper.PDFFilePath, "No paper PDF recorded."),
+	}, nil
+}
+
+func (s *Store) firstFolderForPublication(publicationID string) string {
+	var folderID string
+	_ = s.database.Conn.QueryRow(`
+SELECT folder_id FROM (
+  SELECT fp.folder_id, 1 AS priority
+  FROM folder_publications fp
+  WHERE fp.publication_id = ? AND coalesce(fp.folder_id, '') <> ''
+
+  UNION ALL
+
+  SELECT pp.folder_id, 2 AS priority
+  FROM professor_publications pp
+  WHERE pp.publication_id = ? AND coalesce(pp.folder_id, '') <> ''
+)
+ORDER BY priority
+LIMIT 1
+`, publicationID, publicationID).Scan(&folderID)
+	return folderID
+}
+
+func (s *Store) ValidateAIPaperJSON(raw string) (models.ValidatedPaperAIResult, error) {
+	raw = clean(raw)
+	if raw == "" {
+		return models.ValidatedPaperAIResult{}, errors.New("paste ChatGPT JSON first")
+	}
+	if strings.HasPrefix(raw, "```") {
+		raw = strings.TrimPrefix(raw, "```json")
+		raw = strings.TrimPrefix(raw, "```")
+		raw = strings.TrimSuffix(raw, "```")
+		raw = clean(raw)
+	}
+
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		return models.ValidatedPaperAIResult{}, fmt.Errorf("invalid JSON: %w", err)
+	}
+	normalized := normalizePaperAIRecord(parsed)
+	result := models.ValidatedPaperAIResult{
+		Paper: models.PublicationInput{
+			Title:          paperAIString(normalized, "title"),
+			Authors:        paperAIString(normalized, "authors"),
+			Journal:        paperAIString(normalized, "journal"),
+			DOI:            normalizeDOI(paperAIString(normalized, "doi")),
+			URL:            paperAIString(normalized, "url"),
+			Abstract:       paperAIString(normalized, "abstract"),
+			Keywords:       paperAIString(normalized, "keywords"),
+			ReadStatus:     valueOr(paperAIString(normalized, "readStatus"), "To read"),
+			UserNotes:      paperAIString(normalized, "userNotes"),
+			MainIdea:       paperAIString(normalized, "mainIdea"),
+			WhyRelevant:    paperAIString(normalized, "whyRelevant"),
+			MethodsData:    paperAIString(normalized, "methodsData"),
+			ResearchGap:    paperAIString(normalized, "researchGap"),
+			RelevanceScore: paperAIInt(normalized, "relevanceScore"),
+			Year:           paperAIInt(normalized, "year"),
+		},
+		Sources: paperAISources(normalized["sources"]),
+	}
+	if result.Paper.Title != "" {
+		result.Paper.Title = cleanPublicationText(result.Paper.Title)
+	}
+	return result, nil
+}
+
+func normalizePaperAIRecord(record map[string]any) map[string]any {
+	normalized := map[string]any{}
+	for key, value := range record {
+		normalized[toCamelPaperKey(key)] = value
+	}
+	for _, key := range []string{"paper", "publication", "record"} {
+		if nested, ok := normalized[key].(map[string]any); ok {
+			for nestedKey, value := range normalizePaperAIRecord(nested) {
+				if _, exists := normalized[nestedKey]; !exists {
+					normalized[nestedKey] = value
+				}
+			}
+		}
+	}
+	return normalized
+}
+
+func toCamelPaperKey(key string) string {
+	key = strings.TrimSpace(key)
+	for {
+		index := strings.Index(key, "_")
+		if index < 0 || index+1 >= len(key) {
+			return key
+		}
+		key = key[:index] + strings.ToUpper(key[index+1:index+2]) + key[index+2:]
+	}
+}
+
+func paperAIString(record map[string]any, key string) string {
+	value, ok := record[key]
+	if !ok || value == nil {
+		return ""
+	}
+	switch typed := value.(type) {
+	case string:
+		return cleanPublicationText(typed)
+	case float64:
+		if typed == float64(int(typed)) {
+			return fmt.Sprintf("%d", int(typed))
+		}
+		return fmt.Sprintf("%g", typed)
+	case []any:
+		parts := []string{}
+		for _, item := range typed {
+			if item == nil {
+				continue
+			}
+			parts = append(parts, cleanPublicationText(fmt.Sprint(item)))
+		}
+		return strings.Join(parts, ", ")
+	default:
+		return cleanPublicationText(fmt.Sprint(typed))
+	}
+}
+
+func paperAIInt(record map[string]any, key string) int {
+	value, ok := record[key]
+	if !ok || value == nil {
+		return 0
+	}
+	switch typed := value.(type) {
+	case float64:
+		return int(typed)
+	case int:
+		return typed
+	case string:
+		var number int
+		if _, err := fmt.Sscanf(typed, "%d", &number); err == nil {
+			return number
+		}
+	}
+	return 0
+}
+
+func paperAISources(value any) []models.SourceEvidenceInput {
+	items, ok := value.([]any)
+	if !ok {
+		return []models.SourceEvidenceInput{}
+	}
+	sources := []models.SourceEvidenceInput{}
+	for _, item := range items {
+		source := models.SourceEvidenceInput{}
+		if text, ok := item.(string); ok {
+			if strings.HasPrefix(text, "http://") || strings.HasPrefix(text, "https://") {
+				source.SourceURL = text
+			} else {
+				source.QuoteOrSummary = cleanPublicationText(text)
+			}
+		}
+		if record, ok := item.(map[string]any); ok {
+			source.SourceURL = firstPaperAIString(record, "url", "sourceUrl", "source_url")
+			source.SourceName = firstPaperAIString(record, "sourceName", "source_name", "name", "title")
+			source.Field = firstPaperAIString(record, "field", "key")
+			source.QuoteOrSummary = firstPaperAIString(record, "quoteOrSummary", "quote_or_summary", "summary", "quote", "evidence")
+			source.Notes = firstPaperAIString(record, "notes", "note")
+			source.Confidence = paperAIInt(normalizePaperAIRecord(record), "confidence")
+		}
+		if source.SourceURL == "" && source.QuoteOrSummary == "" && source.SourceName == "" {
+			continue
+		}
+		sources = append(sources, source)
+	}
+	return sources
+}
+
+func firstPaperAIString(record map[string]any, keys ...string) string {
+	normalized := normalizePaperAIRecord(record)
+	for _, key := range keys {
+		if value := paperAIString(normalized, toCamelPaperKey(key)); value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func (s *Store) SavePublicationSourceRecords(publicationID string, sources []models.SourceEvidenceInput) error {
+	publicationID = clean(publicationID)
+	if publicationID == "" {
+		return errors.New("paper id is required")
+	}
+	stamp := now()
+	if _, err := s.database.Conn.Exec("DELETE FROM source_records WHERE entity_type = 'publication' AND entity_id = ? AND source_type = 'ai_paper_json'", publicationID); err != nil {
+		return err
+	}
+	for _, source := range sources {
+		sourceURL := clean(source.SourceURL)
+		sourceName := clean(source.SourceName)
+		field := clean(source.Field)
+		summary := clean(source.QuoteOrSummary)
+		notes := clean(source.Notes)
+		if sourceURL == "" && sourceName == "" && summary == "" && notes == "" {
+			continue
+		}
+		_, err := s.database.Conn.Exec(`
+INSERT INTO source_records(
+  id, entity_type, entity_id, source_type, source_url, captured_text, confidence, verified_status,
+  created_at, updated_at, source_name, imported_at, fields_found, confidence_score, notes
+) VALUES (?, 'publication', ?, 'ai_paper_json', ?, ?, ?, 'unverified', ?, ?, ?, ?, ?, ?, ?)
+`, newID(), publicationID, nullable(sourceURL), nullable(summary), source.Confidence, stamp, stamp, nullable(sourceName), stamp, nullable(field), source.Confidence, nullable(notes))
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Store) CreatePublication(input models.PublicationInput) (models.Publication, error) {
 	if normalized := normalizeDOI(input.DOI); normalized != "" {
 		input.DOI = normalized
 	}
-	title := clean(input.Title)
+	title := cleanPublicationText(input.Title)
 	if title == "" {
 		return models.Publication{}, errors.New("paper title is required")
 	}
@@ -346,6 +680,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		}
 	}
 	s.upsertSearch("publication", id, title, input.Abstract+" "+input.Authors+" "+input.Keywords+" "+input.UserNotes+" "+input.MainIdea+" "+input.WhyRelevant+" "+input.MethodsData+" "+input.EmailMention+" "+input.ResearchGap)
+	_ = s.completePaperReviewTasksIfDone(id, input.ReadStatus)
 	if clean(input.FolderID) != "" {
 		_ = s.maybeCreateDraftEmailTask(input.FolderID, input.ProfessorID, id, input)
 		_ = s.refreshOpportunityWorkflow(input.FolderID)
@@ -365,7 +700,7 @@ func (s *Store) UpdatePublication(id string, input models.PublicationInput) (mod
 	if err != nil {
 		return models.Publication{}, err
 	}
-	title := valueOr(input.Title, existing.Title)
+	title := cleanPublicationText(valueOr(input.Title, existing.Title))
 	stamp := now()
 	_, err = s.database.Conn.Exec(`
 UPDATE publications SET title = ?, abstract = ?, year = ?, journal = ?, conference = ?, publisher = ?, doi = ?, url = ?,
@@ -405,12 +740,29 @@ WHERE publication_id = ?
 		}
 	}
 	s.upsertSearch("publication", id, title, input.Abstract+" "+input.Authors+" "+input.Keywords+" "+input.UserNotes+" "+input.MainIdea+" "+input.WhyRelevant+" "+input.MethodsData+" "+input.EmailMention+" "+input.ResearchGap)
+	_ = s.completePaperReviewTasksIfDone(id, relationStatus)
 	if clean(input.FolderID) != "" {
 		_ = s.maybeCreateDraftEmailTask(input.FolderID, input.ProfessorID, id, input)
 		_ = s.refreshOpportunityWorkflow(input.FolderID)
 	}
 	_ = s.applyPublicationWorkflowUpdates(id, input)
 	return s.GetPublicationRow(id)
+}
+
+func (s *Store) completePaperReviewTasksIfDone(publicationID string, readStatus string) error {
+	status := strings.ToLower(clean(readStatus))
+	if status != "summarized" && status != "reviewed" && status != "read" {
+		return nil
+	}
+	stamp := now()
+	_, err := s.database.Conn.Exec(`
+UPDATE tasks
+SET status = 'done', completed_at = ?, updated_at = ?
+WHERE related_paper_id = ?
+  AND coalesce(action_key, '') = 'read_summarize_paper'
+  AND lower(coalesce(status, '')) NOT IN ('done', 'completed', 'cancelled')
+`, stamp, stamp, publicationID)
+	return err
 }
 
 func (s *Store) applyPublicationWorkflowUpdates(publicationID string, input models.PublicationInput) error {
@@ -456,7 +808,7 @@ WHERE fp.publication_id = ?
 
 func (s *Store) maybeCreateDraftEmailTask(folderID string, professorID string, publicationID string, input models.PublicationInput) error {
 	status := strings.ToLower(clean(input.ReadStatus))
-	if !input.UseInEmail && status != "summarized" && status != "reviewed" && status != "read" && status != "use in email" {
+	if status != "summarized" && status != "reviewed" && status != "read" {
 		return nil
 	}
 	return s.ensureGeneratedTask(models.TaskInput{
@@ -538,17 +890,17 @@ func (s *Store) DeletePublication(id string) error {
 	if id == "" {
 		return errors.New("publication id is required")
 	}
-	for _, stmt := range []string{
-		"DELETE FROM folder_publications WHERE publication_id = ?",
-		"DELETE FROM professor_publications WHERE publication_id = ?",
-		"DELETE FROM publication_authors WHERE publication_id = ?",
-		"DELETE FROM search_index WHERE entity_type = 'publication' AND entity_id = ?",
-		"DELETE FROM timeline_events WHERE entity_type = 'publication' AND entity_id = ?",
-	} {
-		if _, err := s.database.Conn.Exec(stmt, id); err != nil {
+	return s.withTx(func(tx *sql.Tx) error {
+		if err := execDeleteStatements(tx, id, []string{
+			"DELETE FROM folder_publications WHERE publication_id = ?",
+			"DELETE FROM professor_publications WHERE publication_id = ?",
+			"DELETE FROM publication_authors WHERE publication_id = ?",
+			"DELETE FROM search_index WHERE entity_type = 'publication' AND entity_id = ?",
+			"DELETE FROM timeline_events WHERE entity_type = 'publication' AND entity_id = ?",
+		}); err != nil {
 			return err
 		}
-	}
-	_, err := s.database.Conn.Exec("DELETE FROM publications WHERE id = ?", id)
-	return err
+		_, err := tx.Exec("DELETE FROM publications WHERE id = ?", id)
+		return err
+	})
 }

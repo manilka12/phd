@@ -12,15 +12,22 @@ export function normalizeDoi(value?: string) {
   return /^10\..+\/.+$/i.test(next) ? next : "";
 }
 
+export function stripPublicationHtml(value?: string) {
+  const next = (value ?? "").replace(/<[^>]*>/g, " ");
+  const textarea = document.createElement("textarea");
+  textarea.innerHTML = next;
+  return textarea.value.replace(/\s+/g, " ").trim();
+}
+
 export function mergePublicationMetadata(current: PublicationInput, metadata: PublicationInput): PublicationInput {
   return {
     ...current,
-    title: current.title?.trim() ? current.title : metadata.title ?? current.title,
-    abstract: current.abstract?.trim() ? current.abstract : metadata.abstract ?? current.abstract,
+    title: current.title?.trim() ? stripPublicationHtml(current.title) : stripPublicationHtml(metadata.title) || current.title,
+    abstract: current.abstract?.trim() ? stripPublicationHtml(current.abstract) : stripPublicationHtml(metadata.abstract) || current.abstract,
     year: current.year && current.year > 0 ? current.year : metadata.year ?? current.year,
-    journal: current.journal?.trim() ? current.journal : metadata.journal ?? current.journal,
-    conference: current.conference?.trim() ? current.conference : metadata.conference ?? current.conference,
-    publisher: current.publisher?.trim() ? current.publisher : metadata.publisher ?? current.publisher,
+    journal: current.journal?.trim() ? stripPublicationHtml(current.journal) : stripPublicationHtml(metadata.journal) || current.journal,
+    conference: current.conference?.trim() ? stripPublicationHtml(current.conference) : stripPublicationHtml(metadata.conference) || current.conference,
+    publisher: current.publisher?.trim() ? stripPublicationHtml(current.publisher) : stripPublicationHtml(metadata.publisher) || current.publisher,
     doi: current.doi?.trim() ? normalizeDoi(current.doi) || current.doi : metadata.doi ?? current.doi,
     url: current.url?.trim() ? current.url : metadata.url ?? current.url,
     authors: current.authors?.trim() ? current.authors : metadata.authors ?? current.authors,

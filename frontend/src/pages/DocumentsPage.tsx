@@ -1,5 +1,6 @@
 import * as React from "react";
-import { ExternalLink, FileUp, Search, Trash2, Upload } from "lucide-react";
+import { ExternalLink, FileUp, Search, Trash2 } from "lucide-react";
+import { SelectedFilePanel } from "@/components/documents/SelectedFilePanel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
@@ -189,16 +190,7 @@ export function DocumentsPage() {
             </label>
             <Field label="Base Title" value={form.baseTitle} onChange={(value) => update("baseTitle", value)} />
             <Field label="Version" value={form.versionName || "Auto"} onChange={(value) => update("versionName", value === "Auto" ? "" : value)} />
-            <div className="md:col-span-2 rounded-md border border-border bg-slate-950/30 p-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-medium text-text-primary">Selected file</div>
-                  <div className="mt-1 break-all text-xs text-text-secondary">{form.filePath || "No file selected yet"}</div>
-                </div>
-                <Button type="button" variant="secondary" onClick={() => void pickFile()}><Upload className="h-4 w-4" /> Upload / Select File</Button>
-              </div>
-              <input ref={fileInputRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.rtf,.odt,.txt,.png,.jpg,.jpeg" onChange={fallbackFile} />
-            </div>
+            <SelectedFilePanel filePath={form.filePath} inputRef={fileInputRef} onPick={() => void pickFile()} onFallbackFile={fallbackFile} />
             <label className="md:col-span-2">
               <span className="mb-1 block text-xs font-medium text-text-secondary">Topic / Use Case</span>
               <Textarea value={form.topic ?? ""} onChange={(event) => update("topic", event.target.value)} />

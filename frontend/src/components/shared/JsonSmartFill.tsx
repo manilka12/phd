@@ -10,6 +10,7 @@ type JsonSmartFillProps<T extends object> = {
   requiredFields: (keyof T & string)[];
   example: Record<string, unknown>;
   onApply: (payload: Partial<T>) => void;
+  promptHint?: string;
 };
 
 
@@ -48,7 +49,7 @@ function nonEmptyEntries(value: Record<string, unknown>) {
   return Object.entries(value).filter(([, item]) => item !== undefined && item !== null && String(item).trim() !== "");
 }
 
-export function buildJsonPrompt(entityType: string, form: Record<string, unknown>, example: Record<string, unknown>) {
+export function buildJsonPrompt(entityType: string, form: Record<string, unknown>, example: Record<string, unknown>, promptHint = "") {
   const known = nonEmptyEntries(form);
   const knownBlock = known.length
     ? known.map(([key, value]) => `- ${key}: ${String(value)}`).join("\n")
@@ -68,19 +69,20 @@ Rules:
 - Use null when information is unknown.
 - Keep the exact JSON keys shown in the schema.
 - Use official or clearly reliable source URLs where URL fields are requested.
+${promptHint ? `- ${promptHint}\n` : ""}
 
 Return one JSON object matching this schema/example:
 ${JSON.stringify(example, null, 2)}`;
 }
 
-export function JsonSmartFill<T extends object>({ entityType, form, requiredFields, example, onApply }: JsonSmartFillProps<T>) {
+export function JsonSmartFill<T extends object>({ entityType, form, requiredFields, example, onApply, promptHint = "" }: JsonSmartFillProps<T>) {
   const [raw, setRaw] = React.useState("");
   const [message, setMessage] = React.useState("Paste JSON here to validate and fill the form automatically.");
   const [copied, setCopied] = React.useState(false);
   const onApplyRef = React.useRef(onApply);
   const requiredFieldsRef = React.useRef(requiredFields);
   const lastAppliedRaw = React.useRef("");
-  const prompt = React.useMemo(() => buildJsonPrompt(entityType, form as Record<string, unknown>, example), [entityType, example, form]);
+  const prompt = React.useMemo(() => buildJsonPrompt(entityType, form as Record<string, unknown>, example, promptHint), [entityType, example, form, promptHint]);
 
   React.useEffect(() => {
     onApplyRef.current = onApply;
@@ -109,7 +111,7 @@ export function JsonSmartFill<T extends object>({ entityType, form, requiredFiel
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Invalid JSON");
     }
-  }, [raw]);
+  }, [entityType, raw]);
 
   async function copyPrompt() {
     try {

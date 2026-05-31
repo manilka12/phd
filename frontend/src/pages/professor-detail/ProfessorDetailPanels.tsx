@@ -2,25 +2,27 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink, FolderKanban, Mail, Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Panel } from "@/components/shared/Panel";
+import { isUnreadInboundEmail } from "@/lib/email";
 import { formatDate } from "@/lib/utils";
 import type { EmailRecord, Publication, TimelineEvent } from "@/lib/types";
 import { initials } from "./helpers";
 
 export function OverviewMetric({ icon: Icon, label, value }: { icon: React.ComponentType<{ className?: string }>; label: string; value: React.ReactNode }) {
   return (
-    <div className="rounded-md border border-border bg-slate-950/30 p-3">
+    <Panel>
       <div className="flex items-center gap-2 text-xs text-text-secondary">
         <Icon className="h-4 w-4 text-accent-cyan" />
         {label}
       </div>
       <div className="mt-2 text-2xl font-semibold text-text-primary">{value}</div>
-    </div>
+    </Panel>
   );
 }
 
 export function PreviewPanel({ icon: Icon, title, items, empty }: { icon: React.ComponentType<{ className?: string }>; title: string; items: { label: string; meta: string; href: string }[]; empty: string }) {
   return (
-    <div className="rounded-md border border-border bg-slate-950/30 p-3">
+    <Panel>
       <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-500">
         <Icon className="h-3.5 w-3.5 text-accent-cyan" />
         {title}
@@ -37,7 +39,7 @@ export function PreviewPanel({ icon: Icon, title, items, empty }: { icon: React.
       ) : (
         <div className="rounded-md border border-border/70 bg-slate-950/40 p-2 text-xs text-text-secondary">{empty}</div>
       )}
-    </div>
+    </Panel>
   );
 }
 
@@ -75,7 +77,7 @@ export function groupEmailConversations(emails: EmailRecord[]): EmailConversatio
       subject: latest.subject || "No subject",
       messages: sorted,
       latest,
-      unreadCount: sorted.filter((email) => email.direction === "inbound" && ["received", "unread"].includes((email.status || "").toLowerCase())).length,
+      unreadCount: sorted.filter(isUnreadInboundEmail).length,
     };
   }).sort((first, second) => (second.latest.receivedAt || second.latest.sentAt || second.latest.createdAt).localeCompare(first.latest.receivedAt || first.latest.sentAt || first.latest.createdAt));
 }
@@ -196,7 +198,7 @@ export function EmailCard({ email, professorName }: { email: EmailRecord; profes
   const senderLabel = email.senderEmail || (isInbound ? professorName : "You");
   const recipientLabel = email.recipientEmails || (isInbound ? "You" : professorName);
   const dateLabel = email.sentAt || email.receivedAt || email.createdAt;
-  const isUnread = email.status === "Received" || email.status === "Unread";
+  const isUnread = isUnreadInboundEmail(email);
 
   return (
     <div className={`rounded-lg border p-4 transition ${isUnread ? "border-sky-400/40 bg-sky-400/5" : "border-border bg-slate-950/30"}`}>
@@ -286,5 +288,5 @@ export function TimelineItem({ event }: { event: TimelineEvent }) {
 }
 
 export function EmptyPanel({ message }: { message: string }) {
-  return <div className="rounded-md border border-border bg-slate-950/30 p-4 text-sm text-text-secondary">{message}</div>;
+  return <Panel className="p-4 text-sm text-text-secondary">{message}</Panel>;
 }

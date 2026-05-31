@@ -4,13 +4,14 @@ import { CheckCircle2, Clock3, ExternalLink, Lock, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Panel } from "@/components/shared/Panel";
 import { FitScoreBadge, PriorityBadge, StatusBadge } from "@/components/shared/StatusBadge";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 import type { ApplicationFolderDetail, WorkflowAction } from "@/lib/types";
 
 export function Metric({ label, value }: { label: string; value: React.ReactNode }) {
-  return <div className="min-w-0 rounded-md border border-border bg-slate-950/30 p-3"><div className="text-xs text-text-secondary">{label}</div><div className="mt-1 truncate text-sm font-medium text-text-primary">{value}</div></div>;
+  return <Panel className="min-w-0"><div className="text-xs text-text-secondary">{label}</div><div className="mt-1 truncate text-sm font-medium text-text-primary">{value}</div></Panel>;
 }
 
 export function InfoLine({ label, value }: { label: string; value: string }) {
@@ -124,7 +125,17 @@ export function DocumentsTable({ detail, onAdd }: { detail: ApplicationFolderDet
   );
 }
 
-export function PapersTable({ detail, onAdd }: { detail: ApplicationFolderDetail; onAdd: () => void }) {
+export function PapersTable({
+  detail,
+  onAdd,
+  highlightPaperId = "",
+  onMarkSummarized,
+}: {
+  detail: ApplicationFolderDetail;
+  onAdd: () => void;
+  highlightPaperId?: string;
+  onMarkSummarized?: (paperId: string) => void;
+}) {
   const groups = groupPapersByProfessor(detail);
   return (
     <Card>
@@ -136,7 +147,27 @@ export function PapersTable({ detail, onAdd }: { detail: ApplicationFolderDetail
               <Link to={group.id === "unassigned" ? "#" : `/professors/${group.id}`} className="text-sm font-medium text-text-primary hover:text-accent-blue">{group.name}</Link>
               <span className="text-xs text-text-secondary">{group.papers.length} paper{group.papers.length === 1 ? "" : "s"}</span>
             </div>
-            <Table><TableHeader><TableRow><TableHead>Paper</TableHead><TableHead>Year</TableHead><TableHead>Relevance</TableHead><TableHead>Status</TableHead><TableHead>Email Note</TableHead><TableHead>DOI</TableHead></TableRow></TableHeader><TableBody>{group.papers.map((paper) => <TableRow key={`${group.id}-${paper.id}`}><TableCell><Link to={`/papers/${paper.id}`} className="font-medium text-text-primary hover:text-accent-blue">{paper.title}</Link></TableCell><TableCell>{paper.year || ""}</TableCell><TableCell><FitScoreBadge value={paper.relevanceScore} /></TableCell><TableCell>{paper.readStatus}</TableCell><TableCell className="max-w-xs truncate text-xs text-text-secondary">{paper.emailMention || paper.userNotes || "Not prepared"}</TableCell><TableCell>{paper.doi}</TableCell></TableRow>)}</TableBody></Table>
+            <Table>
+              <TableHeader><TableRow><TableHead>Paper</TableHead><TableHead>Year</TableHead><TableHead>Relevance</TableHead><TableHead>Status</TableHead><TableHead>Notes</TableHead><TableHead>DOI</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {group.papers.map((paper) => (
+                  <TableRow id={`paper-row-${paper.id}`} key={`${group.id}-${paper.id}`} className={paper.id === highlightPaperId ? "bg-amber-400/10 ring-1 ring-amber-300/30" : ""}>
+                    <TableCell><Link to={`/papers/${paper.id}`} className="font-medium text-text-primary hover:text-accent-blue">{paper.title}</Link></TableCell>
+                    <TableCell>{paper.year || ""}</TableCell>
+                    <TableCell><FitScoreBadge value={paper.relevanceScore} /></TableCell>
+                    <TableCell>{paper.readStatus}</TableCell>
+                    <TableCell className="max-w-xs truncate text-xs text-text-secondary">{paper.userNotes || paper.mainIdea || "No notes"}</TableCell>
+                    <TableCell className="max-w-[180px] truncate">{paper.doi}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => onMarkSummarized?.(paper.id)}>Mark summarized</Button>
+                        <Link to={`/papers/${paper.id}`} className="inline-flex h-8 items-center rounded-md px-2 text-xs text-accent-blue hover:bg-slate-800/60">Open paper</Link>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </div>
         )) : <div className="rounded-md border border-border bg-slate-950/30 p-4 text-sm text-text-secondary">No papers linked yet.</div>}
       </CardContent>

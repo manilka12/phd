@@ -24,6 +24,8 @@ export function ApplicationFoldersPage() {
   const [jsonOpen, setJsonOpen] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [form, setForm] = React.useState<ApplicationFolderInput>(initialApplicationFolderForm);
+  const [saveError, setSaveError] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
 
   const refresh = React.useCallback(() => {
     void api.listApplicationFolders().then(setFolders);
@@ -55,13 +57,22 @@ export function ApplicationFoldersPage() {
   function openCreate() {
     setEditingId(null);
     setForm(initialApplicationFolderForm);
+    setSaveError("");
     setDialogOpen(true);
   }
 
   function openEdit(folder: ApplicationFolder) {
     setEditingId(folder.id);
     setForm(applicationFolderFormFromFolder(folder));
+    setSaveError("");
     setDialogOpen(true);
+  }
+
+  function setApplicationDialogOpen(open: boolean) {
+    setDialogOpen(open);
+    if (!open) {
+      setSaveError("");
+    }
   }
 
   async function deleteFolder(folder: ApplicationFolder) {
@@ -74,19 +85,30 @@ export function ApplicationFoldersPage() {
   }
 
   async function saveFolder() {
-    const payload = buildApplicationFolderPayload(form);
-    if (editingId) {
-      await api.updateApplicationFolder(editingId, payload);
-      setDialogOpen(false);
-      setEditingId(null);
-      refresh();
+    if (saving) {
       return;
     }
-    const created = await api.createApplicationFolder(payload);
-    setDialogOpen(false);
-    setForm(initialApplicationFolderForm);
-    refresh();
-    navigate(`/applications/${created.id}`);
+    const payload = buildApplicationFolderPayload(form);
+    setSaving(true);
+    setSaveError("");
+    try {
+      if (editingId) {
+        await api.updateApplicationFolder(editingId, payload);
+        setApplicationDialogOpen(false);
+        setEditingId(null);
+        refresh();
+        return;
+      }
+      const created = await api.createApplicationFolder(payload);
+      setApplicationDialogOpen(false);
+      setForm(initialApplicationFolderForm);
+      refresh();
+      navigate(`/applications/${created.id}`);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Unable to save application.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   function applyImportedJson(payload: Partial<ApplicationFolderInput>) {
@@ -97,6 +119,7 @@ export function ApplicationFoldersPage() {
       programName: payload.programmeName ?? payload.programName ?? current.programName,
     }));
     setEditingId(null);
+    setSaveError("");
     setDialogOpen(true);
   }
 
@@ -191,20 +214,25 @@ export function ApplicationFoldersPage() {
 
       <Dialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={setApplicationDialogOpen}
         title={editingId ? "Edit Application" : "Add Application"}
         maxWidthClassName="max-w-6xl"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setDialogOpen(false)}>
+            <Button type="button" variant="secondary" onClick={() => setApplicationDialogOpen(false)}>
               Cancel
             </Button>
-            <Button disabled={!canSaveApplicationFolder(form)} onClick={() => void saveFolder()}>
-              {editingId ? "Save Changes" : "Create"}
+            <Button type="button" disabled={saving || !canSaveApplicationFolder(form)} onClick={() => void saveFolder()}>
+              {saving ? "Saving..." : editingId ? "Save Changes" : "Create"}
             </Button>
           </>
         }
       >
+        {saveError ? (
+          <div role="alert" className="mb-4 rounded-md border border-accent-red/40 bg-accent-red/10 px-3 py-2 text-sm text-red-200">
+            {saveError}
+          </div>
+        ) : null}
         <ApplicationFolderForm form={form} setForm={setForm} universities={universities} professors={professors} />
       </Dialog>
 

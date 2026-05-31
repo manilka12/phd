@@ -209,8 +209,7 @@ Additional user instructions:
 Application context JSON:
 %s`, context.Stage, attachmentSummary, valueOr(input.ExtraInstructions, "(none)"), context.ContextJSON))
 
-	encodedLength := len(prompt)
-	encodedLength = len(url.QueryEscape(prompt))
+	encodedLength := len(url.QueryEscape(prompt))
 	return models.PromptResult{
 		Prompt:            prompt,
 		EncodedLength:     encodedLength,

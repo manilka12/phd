@@ -33,7 +33,25 @@ func (s *Store) GetSettings() (models.AppSettings, error) {
 	if vaultRoot == "" {
 		vaultRoot = DefaultVaultRoot()
 	}
-	return models.AppSettings{VaultRoot: vaultRoot, DBPath: s.database.Path}, nil
+	profileDir, err := s.getSetting("preferred_chrome_profile_dir")
+	if err != nil {
+		return models.AppSettings{}, err
+	}
+	profileName, err := s.getSetting("preferred_chrome_profile_name")
+	if err != nil {
+		return models.AppSettings{}, err
+	}
+	profileEmail, err := s.getSetting("preferred_chrome_profile_email")
+	if err != nil {
+		return models.AppSettings{}, err
+	}
+	return models.AppSettings{
+		VaultRoot:                   vaultRoot,
+		DBPath:                      s.database.Path,
+		PreferredChromeProfileDir:   profileDir,
+		PreferredChromeProfileName:  profileName,
+		PreferredChromeProfileEmail: profileEmail,
+	}, nil
 }
 
 func (s *Store) UpdateSettings(input models.AppSettingsInput) (models.AppSettings, error) {
@@ -42,6 +60,15 @@ func (s *Store) UpdateSettings(input models.AppSettingsInput) (models.AppSetting
 		vaultRoot = DefaultVaultRoot()
 	}
 	if err := s.setSetting("vault_root", vaultRoot); err != nil {
+		return models.AppSettings{}, err
+	}
+	if err := s.setSetting("preferred_chrome_profile_dir", clean(input.PreferredChromeProfileDir)); err != nil {
+		return models.AppSettings{}, err
+	}
+	if err := s.setSetting("preferred_chrome_profile_name", clean(input.PreferredChromeProfileName)); err != nil {
+		return models.AppSettings{}, err
+	}
+	if err := s.setSetting("preferred_chrome_profile_email", clean(input.PreferredChromeProfileEmail)); err != nil {
 		return models.AppSettings{}, err
 	}
 	s.vault = NewVaultService(vaultRoot, s.database.Path)
