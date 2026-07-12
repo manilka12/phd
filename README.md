@@ -1,54 +1,35 @@
 # PhD Application CRM
 
-A highly structured, local-first Customer Relationship Management (CRM) and command center designed specifically for managing PhD scholarship applications, academic outreach, and research materials.
+A desktop app I built to help manage and track PhD applications and academic outreach. 
 
-Built with **Go**, **React**, **TypeScript**, and **Wails**, this desktop application provides a private, secure, and fast environment to track universities, professors, emails, tasks, and research papers without relying on cloud-based tracking tools.
+When applying for PhDs, I found myself getting lost in spreadsheets trying to track which professors I emailed, what papers I read, and when I needed to follow up. I built this tool to act as a local command center to keep all of that organized in one place, without relying on cloud services.
 
-## Architecture & Tech Stack
+## Tech Stack
+- **Go / Wails:** For the desktop shell and backend
+- **React + TypeScript:** Frontend UI (using Tailwind CSS)
+- **SQLite:** Local database
 
-- **Desktop Framework:** [Wails](https://wails.io/) (Go-based lightweight alternative to Electron)
-- **Backend:** Go (Golang)
-- **Frontend:** React + Vite + TypeScript
-- **Styling:** Tailwind CSS with a shadcn-style component architecture
-- **Database:** SQLite (Local-first, no cloud dependency)
-- **Storage:** Local file vault for documents and PDFs
-- **Target:** Standalone Windows `.exe`
+## What it does
+- **Outreach tracking:** Keeps track of professors, contact stages, and email threads. It automatically calculates when you need to send a follow-up email.
+- **Mail sync:** Hooks into IMAP to fetch emails, groups them into logical threads, and matches inbound emails to the right university or professor.
+- **Paper library:** Lets you manage and summarize research papers and link them to specific professors you are reaching out to.
+- **Local-first:** Everything (database, documents, PDFs) is stored securely on your local machine.
 
-## Key Features
+## Running locally
 
-- **Comprehensive Outreach CRM:** Track professors, contact stages, email threads, reply outcomes, and automated follow-up scheduling.
-- **Workflow Automation:** Automatically generates specific tasks based on the current state of a scholarship programme or professor outreach (e.g., drafting first emails, preparing documents upon positive replies).
-- **Integrated Mail Sync:** Fetches IMAP emails, groups them into logical threads, extracts plain text/HTML snippets, and automatically matches inbound emails to university contacts and professors to generate reply tasks.
-- **Research Library:** Manage and summarize academic papers. Link papers to specific professors or scholarship opportunities.
-- **Local-First Privacy:** All sensitive data, emails, and documents are stored locally via SQLite and standard file folders. No third-party servers.
-
-## Development Setup
-
-### Prerequisites
-- Node.js & npm
-- Go 1.20+
-- Wails CLI
-
-### Frontend-Only Development
-Run the React frontend independently with fallback data:
+If you just want to run the frontend UI:
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-### Full Desktop Application
-Run the complete application utilizing the Go backend bridge:
+To run the full desktop app (requires Go and Wails to be installed):
 ```bash
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
 wails dev
 ```
 
-### Build for Production (Windows `.exe`)
+To build the executable:
 ```bash
 wails build
 ```
-
-## License
-
-This project is open-source. Please refer to the repository files for specific licensing details.
