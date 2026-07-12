@@ -1,67 +1,54 @@
-# PhD Scholarship Command Center
+# PhD Application CRM
 
-Local-first desktop command center for PhD scholarship applications.
+A highly structured, local-first Customer Relationship Management (CRM) and command center designed specifically for managing PhD scholarship applications, academic outreach, and research materials.
 
-## Stack
+Built with **Go**, **React**, **TypeScript**, and **Wails**, this desktop application provides a private, secure, and fast environment to track universities, professors, emails, tasks, and research papers without relying on cloud-based tracking tools.
 
-- Desktop shell: Wails
-- Backend: Go
-- Frontend: React + Vite + TypeScript
-- UI: Tailwind CSS with shadcn-style local components
-- Database: SQLite
-- File vault: normal local folders
-- Packaging target: Windows `.exe`
+## Architecture & Tech Stack
 
-## Current Slice
+- **Desktop Framework:** [Wails](https://wails.io/) (Go-based lightweight alternative to Electron)
+- **Backend:** Go (Golang)
+- **Frontend:** React + Vite + TypeScript
+- **Styling:** Tailwind CSS with a shadcn-style component architecture
+- **Database:** SQLite (Local-first, no cloud dependency)
+- **Storage:** Local file vault for documents and PDFs
+- **Target:** Standalone Windows `.exe`
 
-This repository starts with:
+## Key Features
 
-- Wails-compatible Go app entrypoints
-- SQLite migrations for the core data model
-- Application Folder, University, Professor, Dashboard, Settings, Vault, Backup, search, and list services
-- SQLite migrations covering the core schema plus spec-gap columns for scholarships, tasks, source evidence, folder documents, timelines, and prompt templates
-- React app shell with sidebar navigation and routed global search
-- Dashboard, Application Folders, Folder Detail, University, Professor, Documents, Search, Settings, and database-backed list screens for Programs, Labs, Papers, Emails, Scholarships, Tasks, Research Map, and Prompt Library
-- University and Professor manual add flows plus JSON import preview flows for folders and professors
-- Local dev fallback data when the Wails bridge is not available
+- **Comprehensive Outreach CRM:** Track professors, contact stages, email threads, reply outcomes, and automated follow-up scheduling.
+- **Workflow Automation:** Automatically generates specific tasks based on the current state of a scholarship programme or professor outreach (e.g., drafting first emails, preparing documents upon positive replies).
+- **Integrated Mail Sync:** Fetches IMAP emails, groups them into logical threads, extracts plain text/HTML snippets, and automatically matches inbound emails to university contacts and professors to generate reply tasks.
+- **Research Library:** Manage and summarize academic papers. Link papers to specific professors or scholarship opportunities.
+- **Local-First Privacy:** All sensitive data, emails, and documents are stored locally via SQLite and standard file folders. No third-party servers.
 
-## Run
+## Development Setup
 
-Frontend-only development:
+### Prerequisites
+- Node.js & npm
+- Go 1.20+
+- Wails CLI
 
-```powershell
+### Frontend-Only Development
+Run the React frontend independently with fallback data:
+```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-Built asset preview:
-
-```powershell
-cd frontend
-npm run build
-npm run preview:local
-```
-
-Full desktop app requires Go and Wails on PATH:
-
-```powershell
+### Full Desktop Application
+Run the complete application utilizing the Go backend bridge:
+```bash
 go install github.com/wailsapp/wails/v2/cmd/wails@latest
 wails dev
 ```
 
-Build Windows executable:
-
-```powershell
+### Build for Production (Windows `.exe`)
+```bash
 wails build
 ```
 
+## License
 
-## Validation Performed
-
-```powershell
-cd frontend
-npm run build
-```
-
-The frontend TypeScript and Vite production build pass. Backend Go formatting was applied and the SQLite migration SQL was validated against Python SQLite. A full `go test ./...` requires external Go module downloads for Wails, UUID, and modernc SQLite; those modules could not be fetched in the offline execution environment.
+This project is open-source. Please refer to the repository files for specific licensing details.
